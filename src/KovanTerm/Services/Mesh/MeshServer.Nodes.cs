@@ -12,10 +12,13 @@ namespace KovanTerm.Services.Mesh;
 /// The node tools (#157): an agent opens helper terminals next to itself, types into them, reads terminals' output
 /// and waits for output or for another agent. The rules:
 /// <list type="bullet">
-/// <item>An agent reaches terminals on its own workspace in its own project or group frame, and the ones it opened.</item>
+/// <item>An agent reaches terminals on its own workspace in its own project or group frame, and the ones it opened.
+/// Of those it reads agents and what it opened; the user's own shells only if the user allowed it
+/// (<see cref="MeshNodePolicy.ReadAnyTerminal"/>).</item>
 /// <item>It types only into terminals it opened, unless the user allowed more (<see cref="MeshNodePolicy.WriteToAnyNode"/>);
 /// never into itself.</item>
-/// <item>It closes only terminals it opened, and has at most <see cref="MeshNodePolicy.MaxOpenNodes"/> open.</item>
+/// <item>It closes only terminals it opened, and has at most <see cref="MeshNodePolicy.MaxOpenNodes"/> open, counting
+/// what those opened in turn; all agents together at most <see cref="MeshNodePolicy.MaxAgentOpenedNodes"/>.</item>
 /// <item>Waits end at their timeout (at most <see cref="MaxWait"/>) and hold no thread while waiting.</item>
 /// </list>
 /// </summary>
@@ -32,7 +35,11 @@ public sealed partial class MeshServer
     public static readonly TimeSpan EnterAfterPaste = TimeSpan.FromMilliseconds(150);
     /// <summary>Busy output is matched at most this often while waiting for it.</summary>
     private static readonly TimeSpan MatchInterval = TimeSpan.FromMilliseconds(100);
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+    /// <summary>One evaluation of a pattern against a terminal's output may take this long, in all.</summary>
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
+    /// <summary>Waits running at once, across all agents; more are refused rather than queued.</summary>
+    public const int MaxConcurrentWaits = 16;
+    private readonly SemaphoreSlim _waits = new(MaxConcurrentWaits);
 
     private static readonly HashSet<string> NodeTools =
         ["node_list", "node_spawn", "node_run", "node_read", "node_wait_output", "agent_wait", "node_close"];
@@ -105,8 +112,8 @@ public sealed partial class MeshServer
                 "node_spawn" => await Spawn(me, args),
                 "node_run" => await Run(me, args),
                 "node_read" => await Read(me, args),
-                "node_wait_output" => await WaitOutput(me, args, ct),
-                "agent_wait" => await AgentWait(me, args, ct),
+                "node_wait_output" => await Limited(() => WaitOutput(me, args, ct)),
+                "agent_wait" => await Limited(() => AgentWait(me, args, ct)),
                 "node_close" => await Close(me, args),
                 _ => throw new MeshException($"Unknown tool: {name}"),
             };
@@ -117,6 +124,48 @@ public sealed partial class MeshServer
         }
     }
 
+    private async Task<string> Limited(Func<Task<string>> wait)
+    {
+        if (!_waits.Wait(0)) throw new MeshException($"{MaxConcurrentWaits} waits are already running; try again shortly.");
+        try { return await wait(); }
+        finally { _waits.Release(); }
+    }
+
+    // ---- How many an agent opened ----
+
+    /// <summary>The agent at the top of a chain of agents opening agents (itself if no agent opened it).</summary>
+    public static Guid ChainRoot(IReadOnlyList<MeshNode> nodes, Guid id)
+    {
+        var byId = nodes.ToDictionary(n => n.Id);
+        var seen = new HashSet<Guid>();
+        while (byId.TryGetValue(id, out var n) && n.OpenedBy is { } parent && byId.ContainsKey(parent) && seen.Add(id)) id = parent;
+        return id;
+    }
+
+    /// <summary>The terminals <paramref name="root"/> opened, and those opened by them, and so on.</summary>
+    public static int OpenedUnder(IReadOnlyList<MeshNode> nodes, Guid root)
+    {
+        var tree = new HashSet<Guid> { root };
+        bool grew;
+        do
+        {
+            grew = false;
+            foreach (var n in nodes)
+                if (n.OpenedBy is { } parent && tree.Contains(parent) && tree.Add(n.Id)) grew = true;
+        } while (grew);
+        return tree.Count - 1;
+    }
+
+    /// <summary>Refuses another terminal when the caller's chain or all agents together are at their limit.</summary>
+    public static void CheckOpenLimits(IReadOnlyList<MeshNode> nodes, Guid caller, MeshNodePolicy policy)
+    {
+        var mine = OpenedUnder(nodes, ChainRoot(nodes, caller));
+        if (mine >= policy.MaxOpenNodes)
+            throw new MeshException($"You (with the agents you opened) already have {mine} terminals open (the limit is {policy.MaxOpenNodes}); close one with node_close first.");
+        if (nodes.Count(n => n.OpenedBy != null) >= MeshNodePolicy.MaxAgentOpenedNodes)
+            throw new MeshException($"Agents have {MeshNodePolicy.MaxAgentOpenedNodes} terminals open already; close some first.");
+    }
+
     // ---- Who reaches what ----
 
     /// <summary>The caller's workspace, and its project, its group frame or a terminal it opened.</summary>
@@ -125,6 +174,10 @@ public sealed partial class MeshServer
         && (n.OpenedBy == me.Id || n.Id == me.Id
             || (me.ProjectKey != null && string.Equals(n.ProjectKey, me.ProjectKey, StringComparison.OrdinalIgnoreCase))
             || (me.GroupId != null && n.GroupId == me.GroupId));
+
+    /// <summary>Reading (and waiting on) output: agents, what the caller opened, and the user's shells only if allowed.</summary>
+    public static bool CanRead(MeshNode me, MeshNode n, MeshNodePolicy policy) =>
+        Reaches(me, n) && (n.Id == me.Id || n.IsAgent || n.OpenedBy == me.Id || policy.ReadAnyTerminal);
 
     public static bool CanWrite(MeshNode me, MeshNode n, MeshNodePolicy policy) =>
         n.Id != me.Id && Reaches(me, n) && (n.OpenedBy == me.Id || policy.WriteToAnyNode);
@@ -156,12 +209,13 @@ public sealed partial class MeshServer
             sb.Append(": ").Append(n.IsAgent ? "agent, " + StatusWord(n.Status) : "terminal");
             if (n.OpenedBy == me.Id) sb.Append(", opened by you");
             else if (n.OpenedBy != null) sb.Append(", opened by another agent");
+            if (!CanRead(me, n, policy)) sb.Append(", you can't read it (the user's own terminal)");
             if (CanWrite(me, n, policy)) sb.Append(", you can type into it");
             if (!n.CanTakeInput) sb.Append(", not running yet");
             if (n.Folder != null) sb.Append(", in ").Append(n.Folder);
             sb.Append('\n');
         }
-        var mine = canvas.Nodes.Count(n => n.OpenedBy == me.Id);
+        var mine = OpenedUnder(canvas.Nodes, ChainRoot(canvas.Nodes, me.Id));
         sb.Append($"\nYou have {mine} terminal(s) open; you may have {policy.MaxOpenNodes}.");
         return sb.ToString();
     }
@@ -169,15 +223,13 @@ public sealed partial class MeshServer
     private async Task<string> Spawn(MeshNode me, JsonObject args)
     {
         var policy = canvas!.Policy;
-        var mine = canvas.Nodes.Count(n => n.OpenedBy == me.Id);
-        if (mine >= policy.MaxOpenNodes)
-            throw new MeshException($"You already have {mine} terminals open (the limit is {policy.MaxOpenNodes}); close one with node_close first.");
+        CheckOpenLimits(canvas.Nodes, me.Id, policy);
         if (me.IsWsl) throw new MeshException("Opening terminals from a WSL agent isn't supported yet.");
         if (me.Folder == null) throw new MeshException("You have no working folder, so there's no project to open a terminal in.");
         var folder = SpawnFolder(me, Str(args, "folder"));
         var command = Str(args, "command") is { } c ? Clean(c).Trim() : null;
         if (command is { Length: > MaxInputLength }) throw new MeshException($"The command is limited to {MaxInputLength} characters.");
-        var title = Str(args, "title") is { Length: > 0 } t ? t.Trim()[..Math.Min(t.Trim().Length, 60)] : null;
+        var title = CleanTitle(Str(args, "title"));
         var node = await canvas.SpawnAsync(me, new MeshSpawn(Str(args, "profile") is { Length: > 0 } p ? p : null,
             command is { Length: > 0 } ? command : null, folder, title));
         _lastInput[node.Id] = (0, DateTimeOffset.Now);
@@ -241,9 +293,18 @@ public sealed partial class MeshServer
     private static MeshException NotRunning(MeshNode n) =>
         new($"{n.Name} has no running terminal (it didn't start in time, failed to start, or waits to be started by its user).");
 
-    private async Task<string> Read(MeshNode me, JsonObject args)
+    private MeshNode FindReadable(MeshNode me, JsonObject args)
     {
         var target = Find(me, args);
+        if (!CanRead(me, target, canvas!.Policy))
+            throw new MeshException($"{target.Name} is the user's own terminal; agents read only agents and the terminals they opened " +
+                                    "(the user can allow more in Kovan Settings → Agents).");
+        return target;
+    }
+
+    private async Task<string> Read(MeshNode me, JsonObject args)
+    {
+        var target = FindReadable(me, args);
         var count = Math.Clamp(Int(args, "lines", DefaultReadLines), 1, MaxReadLines);
         if (Bool(args, "screen") == true)
         {
@@ -262,14 +323,14 @@ public sealed partial class MeshServer
 
     private async Task<string> WaitOutput(MeshNode me, JsonObject args, CancellationToken ct)
     {
-        var target = Find(me, args);
+        var target = FindReadable(me, args);
         var pattern = Required(args, "pattern");
         Regex regex;
         try
         {
             regex = Bool(args, "regex") == true
                 ? new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.Multiline, RegexTimeout)
-                : new Regex(Regex.Escape(pattern), RegexOptions.IgnoreCase, RegexTimeout);
+                : new Regex(Regex.Escape(pattern), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout);
         }
         catch (ArgumentException ex)
         {
@@ -306,22 +367,28 @@ public sealed partial class MeshServer
         }
     }
 
-    /// <summary>The first line of the output that matches; <c>null</c> if none (or the match took too long).</summary>
+    /// <summary>
+    /// The line of the output where the pattern first matches; <c>null</c> if it doesn't. One regex evaluation over the
+    /// whole text, so a slow pattern costs at most its one timeout; a pattern that times out is refused
+    /// (<see cref="MeshException"/>) rather than tried again at every output.
+    /// </summary>
     public static string? Match(Regex regex, string raw)
     {
+        var text = string.Join('\n', NodeOutput.ToLines(raw));
+        System.Text.RegularExpressions.Match m;
         try
         {
-            var lines = NodeOutput.ToLines(raw);
-            // Line by line first (the usual case), then across lines for a multi-line pattern
-            foreach (var line in lines)
-                if (regex.IsMatch(line)) return line.Trim();
-            var text = string.Join('\n', lines);
-            return regex.Match(text) is { Success: true } m ? m.Value.Trim() : null;
+            m = regex.Match(text);
         }
         catch (RegexMatchTimeoutException)
         {
-            return null;
+            throw new MeshException("The pattern takes too long to match; use plain text or a simpler regular expression.");
         }
+        if (!m.Success) return null;
+        var start = m.Index == 0 ? 0 : text.LastIndexOf('\n', m.Index - 1) + 1;
+        var end = text.IndexOf('\n', m.Index + m.Length);
+        var line = text[start..(end < 0 ? text.Length : end)].Trim();
+        return line.Length > 0 ? line : m.Value.Trim();
     }
 
     private async Task<string> AgentWait(MeshNode me, JsonObject args, CancellationToken ct)
@@ -399,6 +466,15 @@ public sealed partial class MeshServer
     {
         var seconds = args["timeout_seconds"] is JsonValue v && v.TryGetValue<double>(out var d) ? d : DefaultWaitSeconds;
         return TimeSpan.FromSeconds(Math.Clamp(double.IsFinite(seconds) ? seconds : DefaultWaitSeconds, 0.05, MaxWait.TotalSeconds));
+    }
+
+    /// <summary>A node title: one line of printable text, at most 60 characters; <c>null</c> if nothing is left.</summary>
+    public static string? CleanTitle(string? title)
+    {
+        if (title == null) return null;
+        var t = string.Join(' ', new string(title.Select(c => char.IsControl(c) ? ' ' : c).ToArray())
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return t.Length == 0 ? null : t.Length > 60 ? t[..60] : t;
     }
 
     /// <summary>Control characters out (an agent can't send escape sequences), except line breaks and tabs.</summary>

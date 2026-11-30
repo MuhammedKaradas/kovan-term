@@ -23,16 +23,26 @@ The tools come from the same `kovan` MCP server as the rest of the mesh, so ever
 Waits take `timeout_seconds` (default 30, at most 300). On a timeout the agent gets a plain answer (and, for output,
 the terminal's last lines), not an error. A wait holds no thread: it sleeps on the output arriving or on a status
 change. Keep it under the agent's own tool-call timeout (Codex gives an MCP call 60 s unless configured otherwise).
+At most 16 waits run at once across all agents; more are refused. A wait stops early if the agent's connection closes
+(the agent was interrupted). A pattern is matched once over the whole output with one 250 ms budget; a pattern that
+runs out of it is answered with an error instead of being tried again.
 
 ## What an agent may do
 
 - **Reach:** terminals on its own workspace that are in its project (the same folder, or the same repository for a
   worktree) or in the same group frame, plus the ones it opened. Nothing on other workspaces.
+- **Read and wait on:** agents and the terminals it opened. Your own shells only with **Settings → Agents → Let
+  agents read your own terminals** (off by default: a shell's scrollback can hold secrets such as `cat .env`).
 - **Type:** only into terminals it opened. **Settings → Agents → Let agents type into terminals they didn't open**
   allows typing into the other terminals it reaches too (your shells, other agents). Never into itself.
 - **Close:** only terminals it opened. Closing one an agent opened asks nothing.
-- **Open:** at most 4 terminals at a time per agent (`meshMaxOpenNodes` in `settings.json`), not from WSL agents and
-  not WSL profiles yet.
+- **Open:** at most 4 terminals at a time per agent (`meshMaxOpenNodes` in `settings.json`), counting what the
+  agents it opened opened in turn, and at most 16 for all agents together; not from WSL agents and not WSL profiles
+  yet. Titles are cleaned to one line of printable text.
+- **Never fewer prompts:** a node an agent opens never gets Kovan's "without permission prompts" flag, even in a folder
+  you trust (also after a restart), and an agent that asks for permissions can't open a profile whose own arguments
+  skip them (`--dangerously-skip-permissions`, Codex's bypass, `--yolo`…). An agent can still type any command into
+  a shell it opened: that is what the tools are for, so it's the agent's own permission rules that gate it.
 - **Everything off:** **Settings → Agents → Let agents open and read terminals**.
 
 A terminal an agent opened shows a robot icon in its header; its tooltip names the agent. That is saved with the
@@ -57,3 +67,11 @@ instructions already tell connected agents the essentials.
 - Each terminal's recent output is kept in a `NodeOutput`: the last 32k characters of raw output (about 64 KB per
   terminal), appended on the terminal's reader thread. Escape sequences are only taken out when an agent reads it.
 - The hook server gives an MCP call up to 5 min 15 s (the longest wait plus a margin) instead of the 5 s a hook gets.
+  The WSL stdio bridge's curl waits longer than that, and answers a request with a JSON-RPC error when Kovan doesn't
+  answer, so the agent never waits on a missing reply.
+- Each node has its own secret in its MCP URL and hook header: HMAC-SHA256 of its id keyed with the run's random
+  token. Another node's id in the path with your own secret is refused, so an agent can't act as another one just by
+  knowing its id. The secrets still sit in per-node files in Kovan's data folder (and in Codex's command line), which
+  any program running as you can read: this stops casual impersonation, not a determined local process.
+- The node tools' settings are read when Kovan starts and when Settings saves; if `settings.json` can't be read they
+  are off.

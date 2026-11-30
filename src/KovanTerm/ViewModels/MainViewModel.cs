@@ -187,6 +187,7 @@ public partial class MainViewModel : ObservableObject
             ScheduleSave();
         });
         _settings = settings;
+        RefreshMeshPolicy();
         InitOutsideSessions(hookServer, outsideHook);
         Theme = settings.Load().Theme;
         ShowAgentsPanel = settings.Load().ShowAgentsPanel;
@@ -1379,7 +1380,7 @@ public partial class MainViewModel : ObservableObject
         var agent = ScreenRules.AgentOfExecutable(resolvedPath);
         if (agent == "claude")
         {
-            if (SkipsPermissions(arguments, directory, repoRoot)) extra.Add(PermissionBypass.Arguments);
+            if (SkipsPermissions(nodeId, arguments, directory, repoRoot)) extra.Add(PermissionBypass.Arguments);
             if (sessionId != null) extra.Add(_sessions.Arguments(sessionId, arguments));
             if (_hooks != null)
             {
@@ -1460,9 +1461,14 @@ public partial class MainViewModel : ObservableObject
     /// Claude Code in WSL: its conversation and the hook/MCP settings that reach Kovan from the distro
     /// (<see cref="ClaudeHooks.PrepareWslArguments"/>); <c>null</c> for anything else (run the saved command).
     /// </summary>
-    /// <summary>Does Claude Code start here without permission prompts (and the profile doesn't decide that itself)?</summary>
-    private bool SkipsPermissions(string arguments, string? directory, string? repoRoot)
+    /// <summary>
+    /// Does Claude Code start here without permission prompts (and the profile doesn't decide that itself)? Never for
+    /// a node an agent opened (<see cref="_openedByAgent"/>): an agent that still asks for permission mustn't get a
+    /// helper that doesn't, by opening it in a folder the user trusts.
+    /// </summary>
+    private bool SkipsPermissions(Guid nodeId, string arguments, string? directory, string? repoRoot)
     {
+        if (_openedByAgent.Contains(nodeId)) return false;
         var settings = _settings.Load();
         return !PermissionBypass.NamesPermissionMode(arguments)
                && PermissionBypass.AppliesTo(settings.SkipPermissionsEverywhere, settings.SkipPermissionsFolders, directory, repoRoot);
@@ -1474,7 +1480,7 @@ public partial class MainViewModel : ObservableObject
         var agent = ScreenRules.AgentOfExecutable(profile.Executable);
         if (agent is not ("claude" or "codex")) return null;
         var extra = new List<string> { profile.Arguments };
-        if (agent == "claude" && SkipsPermissions(profile.Arguments, directory, repoRoot)) extra.Add(PermissionBypass.Arguments);
+        if (agent == "claude" && SkipsPermissions(nodeId, profile.Arguments, directory, repoRoot)) extra.Add(PermissionBypass.Arguments);
         if (agent == "codex")
         {
             // Codex reaches the agent mesh through a stdio bridge; its status comes from OSC 7501 like on Windows
@@ -1573,6 +1579,8 @@ public partial class MainViewModel : ObservableObject
                 ? $"The worktree folder no longer exists:\n{dir}\n\nClose this node; the branch {s.Worktree.Branch} may still exist."
                 : $"The working folder no longer exists:\n{dir}\n\nClose this node and open a new one.");
 
+        // Before its command is built: an agent's helper never skips permission prompts
+        if (s.OpenedBy != null) _openedByAgent.Add(s.Id);
         if (_profiles.FirstOrDefault(p => p.Id == s.ProfileId) is { } savedProfile)
         {
             var profile = OllamaModels.WithModel(savedProfile, s.Model);
@@ -1716,6 +1724,8 @@ public partial class MainViewModel : ObservableObject
         if (e.PropertyName is nameof(TerminalNodeViewModel.IsStarting) or nameof(TerminalNodeViewModel.IsDormant)
             or nameof(TerminalNodeViewModel.Title))
             UpdateMeshAgents();
+        else if (e.PropertyName is nameof(TerminalNodeViewModel.Location) or nameof(TerminalNodeViewModel.Width) or nameof(TerminalNodeViewModel.Height))
+            ScheduleMeshLayoutUpdate();
     }
 
     partial void OnViewportZoomChanged(double value) => ScheduleSave();

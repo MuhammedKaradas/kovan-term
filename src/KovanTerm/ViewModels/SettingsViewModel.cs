@@ -39,6 +39,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         KeepAwakeWhileWorking = s.KeepAwakeWhileWorking;
         MeshNodeTools = s.MeshNodeTools;
         MeshWriteToAnyNode = s.MeshWriteToAnyNode;
+        MeshReadAnyTerminal = s.MeshReadAnyTerminal;
         StatusLight = s.StatusLight;
         SkipPermissionsEverywhere = s.SkipPermissionsEverywhere;
         ShowOutsideSessions = s.ShowOutsideSessions;
@@ -88,6 +89,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool KeepAwakeWhileWorking { get; set; }
     [ObservableProperty] public partial bool MeshNodeTools { get; set; }
     [ObservableProperty] public partial bool MeshWriteToAnyNode { get; set; }
+    [ObservableProperty] public partial bool MeshReadAnyTerminal { get; set; }
     [ObservableProperty] public partial bool StatusLight { get; set; }
     [ObservableProperty] public partial bool SkipPermissionsEverywhere { get; set; }
     [ObservableProperty] public partial bool ShowOutsideSessions { get; set; }
@@ -131,6 +133,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnKeepAwakeWhileWorkingChanged(bool value) => Save();
     partial void OnMeshNodeToolsChanged(bool value) => Save();
     partial void OnMeshWriteToAnyNodeChanged(bool value) => Save();
+    partial void OnMeshReadAnyTerminalChanged(bool value) => Save();
     partial void OnStatusLightChanged(bool value) => Save();
     partial void OnSkipPermissionsEverywhereChanged(bool value) => Save();
 
@@ -184,6 +187,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             KeepAwakeWhileWorking = KeepAwakeWhileWorking,
             MeshNodeTools = MeshNodeTools,
             MeshWriteToAnyNode = MeshWriteToAnyNode,
+            MeshReadAnyTerminal = MeshReadAnyTerminal,
             StatusLight = StatusLight,
             SkipPermissionsEverywhere = SkipPermissionsEverywhere,
             OpenWebLinksInPreview = OpenWebLinksInPreview,

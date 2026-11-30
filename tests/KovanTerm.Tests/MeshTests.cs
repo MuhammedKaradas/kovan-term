@@ -155,19 +155,30 @@ public sealed class MeshTests
         Assert.Equal("application/json", ok.Content.Headers.ContentType?.MediaType);
         Assert.Contains("send_message", await ok.Content.ReadAsStringAsync());
 
-        var wrongToken = await http.PostAsync(hooks.McpUrlFor(A).Replace(hooks.Token, "0000"), new StringContent("{}"));
+        var wrongToken = await http.PostAsync(hooks.McpUrlFor(A).Replace(hooks.TokenFor(A), "0000"), new StringContent("{}"));
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, wrongToken.StatusCode);
+        // A node can't act as another one: its own token with another node's id in the path is refused
+        var asB = hooks.McpUrlFor(B).Replace(hooks.TokenFor(B), hooks.TokenFor(A));
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await http.PostAsync(asB, new StringContent("{}"))).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden,
+            (await http.PostAsync(hooks.McpUrlFor(B).Replace(hooks.TokenFor(B), hooks.Token), new StringContent("{}"))).StatusCode);
+        Assert.NotEqual(hooks.TokenFor(A), hooks.TokenFor(B));
+        Assert.DoesNotContain(hooks.Token, hooks.McpUrlFor(A));
         Assert.Equal(System.Net.HttpStatusCode.MethodNotAllowed, (await http.GetAsync(hooks.McpUrlFor(A))).StatusCode);
         var note = await http.PostAsync(hooks.McpUrlFor(A), new StringContent("""{"jsonrpc":"2.0","method":"notifications/initialized"}"""));
         Assert.Equal(System.Net.HttpStatusCode.Accepted, note.StatusCode);
 
         // The hook answer carries the reminder only when there's something unread
-        async Task<string> Prompt()
+        async Task<HttpResponseMessage> PromptWith(string token)
         {
             var r = new HttpRequestMessage(HttpMethod.Post, hooks.UrlFor(B)) { Content = new StringContent("""{"hook_event_name":"UserPromptSubmit"}""") };
-            r.Headers.Add(AgentHookServer.TokenHeader, hooks.Token);
-            return await (await http.SendAsync(r)).Content.ReadAsStringAsync();
+            r.Headers.Add(AgentHookServer.TokenHeader, token);
+            return await http.SendAsync(r);
         }
+        async Task<string> Prompt() => await (await PromptWith(hooks.TokenFor(B))).Content.ReadAsStringAsync();
+        // Hooks too: A's token doesn't report for B, and neither does the run's own token
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await PromptWith(hooks.TokenFor(A))).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await PromptWith(hooks.Token)).StatusCode);
         Assert.Equal("", await Prompt());
         board.Send(A, "a", B, "b", "ping");
         Assert.Contains("additionalContext", await Prompt());

@@ -16,6 +16,36 @@ public partial class MainViewModel
     // Read by the MCP server on socket threads: replaced as a whole, never changed in place
     private volatile IReadOnlyList<MeshNode> _meshNodes = [];
     private readonly ConcurrentDictionary<Guid, NodeOutput> _outputs = new();
+    /// <summary>Nodes an agent opened: never started without permission prompts (<see cref="SkipsPermissions"/>).</summary>
+    private readonly HashSet<Guid> _openedByAgent = [];
+    // The node tools' settings, read on the UI thread when Kovan starts and when Settings saves; read by the MCP server
+    private volatile MeshNodePolicy _meshPolicy = MeshNodePolicy.Off;
+    // Moving and resizing nodes changes which group frame they're in: the scope is refreshed once things settle
+    private System.Windows.Threading.DispatcherTimer? _meshLayoutTimer;
+
+    /// <summary>Reads the node tools' settings again (Settings saved). Fails closed: unreadable settings turn them off.</summary>
+    public void RefreshMeshPolicy() => _meshPolicy = _settings.TryLoad(out var s)
+        ? new MeshNodePolicy(s.MeshNodeTools, s.MeshWriteToAnyNode, Math.Max(0, s.MeshMaxOpenNodes), s.MeshReadAnyTerminal)
+        : MeshNodePolicy.Off;
+
+    /// <summary>A node moved or was resized: its group frame may have changed.</summary>
+    private void ScheduleMeshLayoutUpdate()
+    {
+        if (_meshLayoutTimer == null)
+        {
+            _meshLayoutTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background, _dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(300),
+            };
+            _meshLayoutTimer.Tick += (_, _) =>
+            {
+                _meshLayoutTimer.Stop();
+                UpdateMeshAgents();
+            };
+        }
+        _meshLayoutTimer.Stop();
+        _meshLayoutTimer.Start();
+    }
 
     /// <summary>Reads a terminal's visible screen (set by the view, which owns the terminals).</summary>
     public Func<TerminalNodeViewModel, Task<string?>>? ReadScreen { get; set; }
@@ -70,9 +100,7 @@ public partial class MainViewModel
         var opener = Nodes.FirstOrDefault(n => n.Id == caller.Id) ?? throw new MeshException("This terminal isn't on the canvas any more.");
         if (!Directory.Exists(request.Folder)) throw new MeshException($"The folder {request.Folder} doesn't exist.");
         // Checked again here, on the UI thread: two calls at once both passed the server's check
-        var limit = MeshCanvas.Policy.MaxOpenNodes;
-        if (Nodes.Count(n => n.OpenedBy == opener.Id) >= limit)
-            throw new MeshException($"You already have {limit} terminals open; close one with node_close first.");
+        MeshServer.CheckOpenLimits(_meshNodes, opener.Id, _meshPolicy);
         TerminalProfile profile;
         if (request.Profile is { } wanted)
         {
@@ -87,9 +115,15 @@ public partial class MainViewModel
         if (Resolve(profile) is not { } path) throw new MeshException($"{profile.Name} isn't installed ('{profile.Executable}' not found).");
         if (request.Command != null && ScreenRules.AgentOfExecutable(path) != null)
             throw new MeshException($"'command' is for shells; {profile.Name} is an agent. Open it, then give it a prompt with node_run.");
+        // A helper never asks less than the agent that opens it
+        if (ScreenRules.AgentOfExecutable(path) != null && PermissionBypass.SkipsPrompts(profile.Arguments) && !PermissionBypass.SkipsPrompts(opener.LaunchCommandLine ?? opener.CommandLine))
+            throw new MeshException($"{profile.Name} runs without permission prompts and you don't, so you can't open it.");
 
-        var title = request.Title ?? (request.Command is { } c ? c.Length > 40 ? c[..40] + "…" : c : null);
-        var node = CreateNode(profile, path, request.Folder, opener.Location, title: title);
+        var title = MeshServer.CleanTitle(request.Title ?? (request.Command is { } c ? c.Length > 40 ? c[..40] + "…" : c : null));
+        // Known before its command is built, so the folder settings can't start it without prompts
+        var id = Guid.NewGuid();
+        _openedByAgent.Add(id);
+        var node = CreateNode(profile, path, request.Folder, opener.Location, title: title, nodeId: id);
         node.OpenedBy = opener.Id;
         node.OpenedByName = MeshName(opener);
         node.WorkspaceId = opener.WorkspaceId;
@@ -140,14 +174,7 @@ public partial class MainViewModel
 
         public IReadOnlyList<MeshNode> Nodes => _vm._meshNodes;
 
-        public MeshNodePolicy Policy
-        {
-            get
-            {
-                var s = _vm._settings.Load();
-                return new MeshNodePolicy(s.MeshNodeTools, s.MeshWriteToAnyNode, Math.Max(0, s.MeshMaxOpenNodes));
-            }
-        }
+        public MeshNodePolicy Policy => _vm._meshPolicy;
 
         public event Action? Changed;
 

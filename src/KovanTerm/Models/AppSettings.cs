@@ -67,6 +67,8 @@ public sealed record AppSettings
     public bool MeshNodeTools { get; init; } = true;
     /// <summary>Agents can also type into terminals they didn't open (in their project or group).</summary>
     public bool MeshWriteToAnyNode { get; init; }
+    /// <summary>Agents can also read and wait on your own terminals (shells) in their project or group.</summary>
+    public bool MeshReadAnyTerminal { get; init; }
     /// <summary>How many terminals one agent may have open at once.</summary>
     public int MeshMaxOpenNodes { get; init; } = Services.Mesh.MeshNodePolicy.DefaultMaxOpenNodes;
     /// <summary>Windows doesn't go to sleep on its own while an agent is working.</summary>

@@ -15,11 +15,13 @@ public sealed class NodeOutput(int capacity = NodeOutput.DefaultCapacity)
     public const int DefaultCapacity = 32 * 1024;
 
     private readonly object _lock = new();
-    private readonly StringBuilder _text = new();
+    // A ring of the newest Capacity characters, ending just before _end: appending never moves what's already kept
+    private readonly char[] _ring = new char[Math.Max(1, capacity)];
+    private int _end, _count;
     private long _position;
     private TaskCompletionSource? _next;
 
-    public int Capacity { get; } = capacity;
+    public int Capacity => _ring.Length;
 
     /// <summary>How many characters were ever appended.</summary>
     public long Position
@@ -33,9 +35,13 @@ public sealed class NodeOutput(int capacity = NodeOutput.DefaultCapacity)
         TaskCompletionSource? next;
         lock (_lock)
         {
-            _text.Append(chunk);
             _position += chunk.Length;
-            if (_text.Length > Capacity) _text.Remove(0, _text.Length - Capacity);
+            var span = chunk.AsSpan(Math.Max(0, chunk.Length - _ring.Length));
+            var first = Math.Min(span.Length, _ring.Length - _end);
+            span[..first].CopyTo(_ring.AsSpan(_end));
+            span[first..].CopyTo(_ring);
+            _end = (_end + span.Length) % _ring.Length;
+            _count = Math.Min(_ring.Length, _count + span.Length);
             next = _next;
             _next = null;
         }
@@ -47,9 +53,11 @@ public sealed class NodeOutput(int capacity = NodeOutput.DefaultCapacity)
     {
         lock (_lock)
         {
-            var start = _position - _text.Length;
-            var from = (int)Math.Clamp(position - start, 0, _text.Length);
-            return _text.ToString(from, _text.Length - from);
+            var take = (int)Math.Clamp(_position - position, 0, _count);
+            var start = (_end - take + _ring.Length) % _ring.Length;
+            return start + take <= _ring.Length
+                ? new string(_ring, start, take)
+                : string.Concat(_ring.AsSpan(start), _ring.AsSpan(0, take - (_ring.Length - start)));
         }
     }
 

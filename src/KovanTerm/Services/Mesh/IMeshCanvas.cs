@@ -24,10 +24,23 @@ public sealed record MeshSpawn(string? Profile, string? Command, string Folder, 
 /// <summary>The user's settings for the node tools (Settings → Agents).</summary>
 /// <param name="Enabled">Agents may open, drive and close terminals at all.</param>
 /// <param name="WriteToAnyNode">Agents may type into terminals they didn't open (in their project or group).</param>
-/// <param name="MaxOpenNodes">How many terminals one agent may have open at once.</param>
-public sealed record MeshNodePolicy(bool Enabled = true, bool WriteToAnyNode = false, int MaxOpenNodes = MeshNodePolicy.DefaultMaxOpenNodes)
+/// <param name="MaxOpenNodes">
+/// How many terminals one agent may have open at once, counting the ones those opened in turn (a chain of agents
+/// opening agents shares one allowance).
+/// </param>
+/// <param name="ReadAnyTerminal">
+/// Agents may read and wait on the user's own terminals (shells) in their project or group, not only on agents and on
+/// what they opened. Off by default: a shell's scrollback can hold secrets (<c>cat .env</c>).
+/// </param>
+public sealed record MeshNodePolicy(bool Enabled = true, bool WriteToAnyNode = false, int MaxOpenNodes = MeshNodePolicy.DefaultMaxOpenNodes,
+    bool ReadAnyTerminal = false)
 {
     public const int DefaultMaxOpenNodes = 4;
+    /// <summary>All agents together never have more open than this.</summary>
+    public const int MaxAgentOpenedNodes = 16;
+
+    /// <summary>Everything off: used when the settings can't be read.</summary>
+    public static MeshNodePolicy Off { get; } = new(Enabled: false);
 }
 
 /// <summary>

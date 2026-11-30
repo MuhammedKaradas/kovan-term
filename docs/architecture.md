@@ -353,7 +353,10 @@ viewport moves (#35); `NodeState.OpenedBy` remembers who opened it. Every termin
 `NodeOutput` (32k characters, appended on the reader thread, escape sequences removed only when read); waits await
 the next append or the next status change (`IMeshCanvas.Changed`, raised from `UpdateMeshAgents`) and hold no thread.
 `AgentHookServer` calls the MCP handler asynchronously and gives it up to `McpTimeout` (the longest wait plus 15 s)
-rather than a hook's 5 s.
+rather than a hook's 5 s, and cancels it when the client disconnects. Each node's MCP URL and hook header carry its own
+token (`TokenFor`, HMAC-SHA256 of the node id keyed with the run token), so a node can't speak for another by changing
+the id in the path. Agents read agents and what they opened; the user's own shells only with a setting. Nodes an agent
+opened never get the permission bypass (`_openedByAgent`).
 
 The Board is also the kanban for the user's own work (#16), kept in the panel rather than as a canvas node: a node
 would be one more HWND-free but large WPF surface to snapshot and keep in view, and the panel already shows the same

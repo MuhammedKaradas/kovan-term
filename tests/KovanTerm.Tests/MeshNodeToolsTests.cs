@@ -196,7 +196,7 @@ public sealed class MeshNodeToolsTests
     [Fact]
     public async Task Read_TheOutputsLastLines_OrTheScreen()
     {
-        var (server, canvas) = Create();
+        var (server, canvas) = Create(new MeshNodePolicy(ReadAnyTerminal: true));
         canvas.Outputs[UserShell].Append("\x1b[32mPS C:\\shop>\x1b[0m npm test\r\n");
         canvas.Outputs[UserShell].Append("\x1b]0;title\x07running 1/3\rrunning 3/3\r\n3 passed\r\n\r\n");
         var read = await Ok(server, "node_read", new JsonObject { ["node"] = "powershell", ["lines"] = 2 });
@@ -248,11 +248,11 @@ public sealed class MeshNodeToolsTests
     [Fact]
     public async Task Waits_TimeOutCleanly_AndHoldNoThreads()
     {
-        var (server, _) = Create();
+        var (server, _) = Create(new MeshNodePolicy(ReadAnyTerminal: true));
         ThreadPool.GetAvailableThreads(out var before, out _);
         var watch = Stopwatch.StartNew();
         // Many waits at once: if each held a thread, they'd starve the pool and take far longer than their timeout
-        var waits = Enumerable.Range(0, 100).Select(i => i % 2 == 0
+        var waits = Enumerable.Range(0, MeshServer.MaxConcurrentWaits).Select(i => i % 2 == 0
             ? Ok(server, "node_wait_output", new JsonObject { ["node"] = "PowerShell (user)", ["pattern"] = "never", ["timeout_seconds"] = 0.5 })
             : Ok(server, "agent_wait", new JsonObject { ["agent"] = "Codex", ["timeout_seconds"] = 0.5 })).ToList();
         var results = await Task.WhenAll(waits);
@@ -261,6 +261,11 @@ public sealed class MeshNodeToolsTests
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
         ThreadPool.GetAvailableThreads(out var after, out _);
         Assert.True(before - after < 20, $"{before - after} threads still busy");
+        // More than that at once are refused, not queued
+        var many = Enumerable.Range(0, MeshServer.MaxConcurrentWaits + 1)
+            .Select(_ => Call(server, "agent_wait", new JsonObject { ["agent"] = "Codex", ["timeout_seconds"] = 0.3 })).ToList();
+        var answers = await Task.WhenAll(many);
+        Assert.Contains(answers, a => a.IsError && a.Text.Contains("waits are already running"));
     }
 
     [Fact]
@@ -268,7 +273,7 @@ public sealed class MeshNodeToolsTests
     {
         var (server, canvas) = Create();
         Assert.Contains("Not a valid regular expression", await Refused(server, "node_wait_output",
-            new JsonObject { ["node"] = "PowerShell (user)", ["pattern"] = "(", ["regex"] = true }));
+            new JsonObject { ["node"] = "Codex", ["pattern"] = "(", ["regex"] = true }));
         await Ok(server, "node_spawn", new JsonObject { ["title"] = "server" });
         var waiting = Ok(server, "node_wait_output", new JsonObject { ["node"] = "server", ["pattern"] = "ready", ["timeout_seconds"] = 20 });
         await Task.Delay(100);
@@ -356,10 +361,114 @@ public sealed class MeshNodeToolsTests
     }
 
     [Fact]
-    public void Match_FindsTheLine_AndSurvivesACatastrophicPattern()
+    public void Match_FindsTheLine_AndRefusesACatastrophicPattern()
     {
         Assert.Equal("Local: http://localhost:5173/", MeshServer.Match(new Regex("localhost:\\d+", RegexOptions.IgnoreCase), "x\r\n  Local: http://localhost:5173/\r\n"));
-        Assert.Null(MeshServer.Match(new Regex("(a+)+$", RegexOptions.None, TimeSpan.FromMilliseconds(10)), new string('a', 5000) + "!"));
+        Assert.Equal("second", MeshServer.Match(new Regex("^sec", RegexOptions.Multiline), "first\r\nsecond\r\n"));
+        Assert.Null(MeshServer.Match(new Regex("absent"), "first\r\nsecond"));
+        // Many lines, each a trap: one evaluation with one overall timeout, not one per line
+        var raw = string.Concat(Enumerable.Repeat(new string('a', 30) + "!\r\n", 300));
+        var watch = Stopwatch.StartNew();
+        Assert.Throws<MeshException>(() => MeshServer.Match(new Regex("(a+)+$", RegexOptions.Multiline, TimeSpan.FromMilliseconds(100)), raw));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"took {watch.Elapsed}");
+    }
+
+    [Fact]
+    public async Task WaitOutput_ACatastrophicPatternIsAnError_NotAHang()
+    {
+        var (server, canvas) = Create();
+        canvas.Outputs[Peer].Append(string.Concat(Enumerable.Repeat(new string('a', 40) + "!\r\n", 200)));
+        var watch = Stopwatch.StartNew();
+        var answer = await Refused(server, "node_wait_output", new JsonObject { ["node"] = "Codex", ["pattern"] = "(a+)+$", ["regex"] = true, ["timeout_seconds"] = 30 });
+        Assert.Contains("takes too long", answer);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
+    }
+
+    [Fact]
+    public async Task UserShells_AreReadOnlyWithTheSetting()
+    {
+        var (server, canvas) = Create();
+        canvas.Outputs[UserShell].Append("SECRET=hunter2\r\n");
+        canvas.Outputs[Peer].Append("agent output\r\n");
+        Assert.Contains("user's own terminal", await Refused(server, "node_read", new JsonObject { ["node"] = "PowerShell (user)" }));
+        Assert.Contains("user's own terminal", await Refused(server, "node_read", new JsonObject { ["node"] = "PowerShell (user)", ["screen"] = true }));
+        Assert.Contains("user's own terminal", await Refused(server, "node_wait_output", new JsonObject { ["node"] = "PowerShell (user)", ["pattern"] = "SECRET" }));
+        Assert.Contains("PowerShell (user): terminal, you can't read it", await Ok(server, "node_list"));
+        // Agents and what the caller opened stay readable
+        Assert.Contains("agent output", await Ok(server, "node_read", new JsonObject { ["node"] = "Codex" }));
+        await Ok(server, "node_spawn", new JsonObject { ["title"] = "mine" });
+        canvas.Outputs[canvas.Nodes.Single(n => n.OpenedBy == Me).Id].Append("built\r\n");
+        Assert.Contains("built", await Ok(server, "node_read", new JsonObject { ["node"] = "mine" }));
+
+        canvas.Policy = new MeshNodePolicy(ReadAnyTerminal: true);
+        Assert.Contains("SECRET=hunter2", await Ok(server, "node_read", new JsonObject { ["node"] = "PowerShell (user)" }));
+    }
+
+    [Fact]
+    public async Task SpawnTitle_IsOneLineOfText()
+    {
+        Assert.Equal("dev server ok", MeshServer.CleanTitle("dev\nserver\x1b ok\r"));
+        Assert.Null(MeshServer.CleanTitle(" \n\t "));
+        Assert.Equal(60, MeshServer.CleanTitle(new string('x', 100))!.Length);
+        var (server, canvas) = Create();
+        await Ok(server, "node_spawn", new JsonObject { ["title"] = "evil\r\nPS C:\\> \x1b]0;x\x07title" });
+        var name = canvas.Nodes.Single(n => n.OpenedBy == Me).Name;
+        Assert.DoesNotContain(name, c => char.IsControl(c));
+        Assert.StartsWith("evil PS C:\\> ]0;x title (", name);
+    }
+
+    [Fact]
+    public void OpenLimit_CountsWholeChains_AndAllAgents()
+    {
+        var root = Guid.NewGuid();
+        var helperAgent = new MeshNode(Guid.NewGuid(), "helper", Workspace, ShopKey, Shop, null, true, NodeStatus.Idle, root);
+        List<MeshNode> nodes =
+        [
+            new(root, "root", Workspace, ShopKey, Shop, null, true, NodeStatus.Idle, null),
+            helperAgent,
+            new(Guid.NewGuid(), "a", Workspace, ShopKey, Shop, null, false, NodeStatus.Idle, helperAgent.Id),
+            new(Guid.NewGuid(), "b", Workspace, ShopKey, Shop, null, false, NodeStatus.Idle, helperAgent.Id),
+        ];
+        Assert.Equal(root, MeshServer.ChainRoot(nodes, helperAgent.Id));
+        Assert.Equal(3, MeshServer.OpenedUnder(nodes, root));
+        // The agent the root opened can't get around the root's allowance by opening more itself
+        var policy = new MeshNodePolicy(MaxOpenNodes: 3);
+        Assert.Throws<MeshException>(() => MeshServer.CheckOpenLimits(nodes, helperAgent.Id, policy));
+        Assert.Throws<MeshException>(() => MeshServer.CheckOpenLimits(nodes, root, policy));
+        MeshServer.CheckOpenLimits(nodes, root, new MeshNodePolicy(MaxOpenNodes: 4));
+        // And all agents together have a cap of their own
+        var crowd = Enumerable.Range(0, MeshNodePolicy.MaxAgentOpenedNodes)
+            .Select(_ => new MeshNode(Guid.NewGuid(), "n", Workspace, null, null, null, false, NodeStatus.Idle, Guid.NewGuid())).ToList();
+        Assert.Contains("Agents have", Assert.Throws<MeshException>(() => MeshServer.CheckOpenLimits(crowd, root, new MeshNodePolicy(MaxOpenNodes: 100))).Message);
+    }
+
+    [Theory]
+    [InlineData("--permission-mode bypassPermissions", true)]
+    [InlineData("--dangerously-skip-permissions", true)]
+    [InlineData("--dangerously-bypass-approvals-and-sandbox", true)]
+    [InlineData("--yolo", true)]
+    [InlineData("-y", true)]
+    [InlineData("--approval-mode yolo", true)]
+    [InlineData("--model sonnet", false)]
+    [InlineData("--permission-mode acceptEdits", false)]
+    [InlineData("", false)]
+    public void SkipsPrompts(string arguments, bool skips) => Assert.Equal(skips, PermissionBypass.SkipsPrompts(arguments));
+
+    [Fact]
+    public void Output_RingKeepsTheNewestText()
+    {
+        var output = new NodeOutput(capacity: 8);
+        output.Append("abcde");
+        output.Append("fgh");     // exactly full
+        Assert.Equal("abcdefgh", output.RawSince(0));
+        output.Append("ijk");     // wraps around
+        Assert.Equal("defghijk", output.RawSince(0));
+        Assert.Equal("ijk", output.RawSince(8));
+        Assert.Equal("", output.RawSince(11));
+        output.Append("0123456789ABC"); // longer than the ring
+        Assert.Equal("6789ABC", output.RawSince(17));
+        Assert.Equal("56789ABC", output.RawSince(0));
+        Assert.Equal(24, output.Position);
     }
 
     [Fact]
@@ -434,6 +543,87 @@ public sealed class MeshNodeToolsTests
 
             Assert.Throws<MeshException>(() => vm.SpawnForAgent(caller, new MeshSpawn("Claude Code", "ls", dir, null)));
             Assert.Throws<MeshException>(() => vm.SpawnForAgent(caller, new MeshSpawn("nope", null, dir, null)));
+            var title = vm.SpawnForAgent(caller, new MeshSpawn(null, null, dir, "two\nlines\x07"));
+            Assert.Equal("two lines", title.Title);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SpawnForAgent_NeverStartsAHelperWithoutPermissionPrompts()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kovan-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "claude.exe"), "");
+            var trusted = Path.Combine(dir, "trusted");
+            Directory.CreateDirectory(trusted);
+            var settingsStore = new SettingsStore(Path.Combine(dir, "settings.json"));
+            // The user trusts a subfolder: their own Claude Code starts without prompts there, not in the parent
+            settingsStore.Save(new AppSettings { SkipPermissionsFolders = [trusted] });
+            File.WriteAllText(Path.Combine(dir, "profiles.json"),
+                """[{ "id": "yolo", "name": "Claude yolo", "executable": "claude", "arguments": "--dangerously-skip-permissions" }]""");
+            var store = new WorkspaceStore(Path.Combine(dir, "workspace.json"));
+            Guid asking = Guid.NewGuid(), usersOwn = Guid.NewGuid();
+            store.Save(new WorkspaceState
+            {
+                Nodes =
+                [
+                    new NodeState { Id = asking, ProfileId = "claude", Title = "Claude", CommandLine = "claude.exe", WorkingDirectory = dir, Width = 400, Height = 300 },
+                    new NodeState { Id = usersOwn, ProfileId = "claude", Title = "Mine", CommandLine = "claude.exe", WorkingDirectory = trusted, X = 2000, Width = 400, Height = 300 },
+                ],
+            });
+            var resolver = new CommandResolver(path: dir, pathExt: ".exe");
+            var vm = new MainViewModel(store, new ProfileStore(Path.Combine(dir, "profiles.json")), resolver, new WslLauncher(resolver, () => ""),
+                new NoDialogs(), settingsStore);
+            Assert.False(vm.Nodes.Single(n => n.Id == asking).SkipsPermissions);
+            Assert.True(vm.Nodes.Single(n => n.Id == usersOwn).SkipsPermissions); // the setting works for the user's nodes
+            var caller = vm.MeshCanvas.Nodes.Single(n => n.Id == asking);
+
+            // An agent that asks opens Claude Code in the trusted folder: the helper asks too
+            var helper = vm.SpawnForAgent(caller, new MeshSpawn("claude", null, trusted, null));
+            Assert.False(helper.SkipsPermissions, helper.LaunchCommandLine);
+
+            // A profile that skips prompts on its own isn't for an agent that asks
+            Assert.Contains("without permission prompts", Assert.Throws<MeshException>(() => vm.SpawnForAgent(caller, new MeshSpawn("yolo", null, dir, null))).Message);
+            // An agent that already runs without prompts may open it
+            var bypassing = vm.MeshCanvas.Nodes.Single(n => n.Id == usersOwn);
+            Assert.True(vm.SpawnForAgent(bypassing, new MeshSpawn("yolo", null, trusted, null)).SkipsPermissions);
+
+            // After a restart the helper still asks
+            vm.SaveNow();
+            var again = new MainViewModel(store, new ProfileStore(Path.Combine(dir, "profiles.json")), resolver, new WslLauncher(resolver, () => ""),
+                new NoDialogs(), settingsStore);
+            var restored = again.Nodes.Single(n => n.Id == helper.Id);
+            Assert.Equal(asking, restored.OpenedBy);
+            Assert.False(restored.SkipsPermissions, restored.LaunchCommandLine);
+            Assert.True(again.Nodes.Single(n => n.Id == usersOwn).SkipsPermissions);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Policy_FailsClosed_WhenTheSettingsCantBeRead()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kovan-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "settings.json"), "{ not json");
+            var resolver = new CommandResolver(path: dir, pathExt: ".exe");
+            var vm = new MainViewModel(new WorkspaceStore(Path.Combine(dir, "workspace.json")), new ProfileStore(Path.Combine(dir, "profiles.json")),
+                resolver, new WslLauncher(resolver, () => ""), new NoDialogs(), new SettingsStore(Path.Combine(dir, "settings.json")));
+            Assert.False(vm.MeshCanvas.Policy.Enabled);
+            File.WriteAllText(Path.Combine(dir, "settings.json"), """{ "meshReadAnyTerminal": true }""");
+            vm.RefreshMeshPolicy();
+            Assert.Equal(new MeshNodePolicy(Enabled: true, ReadAnyTerminal: true), vm.MeshCanvas.Policy);
         }
         finally
         {

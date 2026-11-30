@@ -70,6 +70,12 @@ public sealed partial class MeshServer(MeshBoard board, Func<IReadOnlyList<MeshA
         {
             return Error(id, -32602, ex.Message);
         }
+        catch (Exception ex)
+        {
+            // An answer rather than a dropped connection, which some agents wait on forever
+            System.Diagnostics.Debug.WriteLine($"Mesh call failed: {ex}");
+            return Error(id, -32603, $"Internal error: {ex.Message}");
+        }
     }
 
     /// <summary>The mesh tools, and the node tools while they're on.</summary>
