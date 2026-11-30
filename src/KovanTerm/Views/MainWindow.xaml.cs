@@ -28,6 +28,8 @@ public partial class MainWindow : FluentWindow
         InitializeComponent();
         // Before any terminal starts: they inherit this process's environment
         AgentEnvironment.RemoveSessionMarkers();
+        _reportEndpoint.Write(_hookServer.ReportUrl, _hookServer.Token);
+        AgentEnvironment.SetReportingVariables(EnvironmentLauncher.LauncherPath, _reportEndpoint.Path);
         var resolver = new CommandResolver();
         _vm = new MainViewModel(new WorkspaceStore(), new ProfileStore(), resolver, new WslLauncher(resolver), new DialogService(this),
             new SettingsStore(), _hookServer, usage: new ClaudeUsage(new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) }), codexUsage: new CodexUsage(),
@@ -41,6 +43,7 @@ public partial class MainWindow : FluentWindow
         _canvas.AnswerKeyTyped += node => _vm.OnAnswerKeyTyped((TerminalNodeViewModel)node);
         _canvas.ProgramStatusReported += (node, reports) => _vm.OnProgramStatus((TerminalNodeViewModel)node, reports);
         _canvas.WatchScreen = node => _vm.WatchesScreen((TerminalNodeViewModel)node);
+        _vm.TerminalProcesses = () => _canvas.NodesByProcess().ToDictionary(p => p.Key, p => (TerminalNodeViewModel)p.Value);
         _canvas.LocalUrlPrinted += (node, url) => _vm.OnLocalUrlPrinted((TerminalNodeViewModel)node, url);
         _vm.Nodes.CollectionChanged += (_, e) =>
         {
@@ -101,10 +104,12 @@ public partial class MainWindow : FluentWindow
             _vm.StopOutsideSessions();
             _canvas.TerminateAll();
             _hookServer.Dispose();
+            _reportEndpoint.Delete();
         };
     }
 
     private readonly AgentHookServer _hookServer = new();
+    private readonly ReportEndpoint _reportEndpoint = new();
     private ThemeService? _theme;
 
     /// <summary>Settings were saved: the terminal color schemes may have changed.</summary>

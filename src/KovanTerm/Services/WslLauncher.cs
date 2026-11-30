@@ -41,17 +41,20 @@ public sealed class WslLauncher
     /// A login shell opens after the command exits, so the terminal stays usable.
     /// With <paramref name="tmuxSession"/> it all runs in that tmux session instead (see <see cref="TmuxScript"/>),
     /// so it keeps running when the terminal closes and the next start attaches to it again.
+    /// <paramref name="nodeId"/> is exported as <c>KOVAN_NODE_ID</c> for agents' own reports (Windows processes find
+    /// their node from the process tree; Linux ones can't).
     /// </summary>
     public static string BuildCommandLine(string wslPath, string? distro, string directory, string executable, string arguments,
-        string? tmuxSession = null)
+        string? tmuxSession = null, Guid? nodeId = null)
     {
         var sb = new StringBuilder(Quote(wslPath));
         if (!string.IsNullOrEmpty(distro)) sb.Append(" -d ").Append(Quote(distro));
         sb.Append(" --cd ").Append(Quote(directory));
         var hasCommand = !string.IsNullOrWhiteSpace(executable);
-        if (!hasCommand && tmuxSession == null) return sb.ToString();
+        if (!hasCommand && tmuxSession == null && nodeId == null) return sb.ToString();
 
         var script = hasCommand ? CommandScript(executable, arguments) : LoginShell;
+        if (nodeId is { } id) script = $"export {AgentEnvironment.NodeIdVar}={id:D}; {script}";
         if (tmuxSession != null) script = TmuxScript(tmuxSession, script);
         // After "--" wsl.exe hands the rest to the user's shell unchanged
         return sb.Append($" -- exec \"${{SHELL:-/bin/sh}}\" -lic {ShellQuote(script)}").ToString();

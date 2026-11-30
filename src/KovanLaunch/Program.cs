@@ -8,6 +8,11 @@
 // (WSLENV). The program then runs in this console, and this one waits for it and returns its exit code.
 
 //
+//   KovanLaunch.exe node report-agent | report-agent-session | release-agent …
+//
+// An agent reports its state, resume command or exit to Kovan: see Report.cs and docs/add-kovan-support.md.
+
+//
 //   KovanLaunch.exe --hook "<endpoint file>"
 //
 // A Claude Code hook for sessions started outside Kovan (Settings: show them in the Agents panel): sends the hook's
@@ -17,6 +22,9 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using KovanLaunch;
+
+// An agent's own report (Report.cs, docs/add-kovan-support.md)
+if (args is ["node", ..]) return Report.Run(args);
 
 if (args is ["--hook", var endpointFile])
 {

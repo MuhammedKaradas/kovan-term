@@ -52,6 +52,15 @@ public sealed class AgentHookServer : IDisposable
     /// </summary>
     public Func<Guid, AgentEvent, string?>? HookResponse { get; set; }
 
+    public const string ReportPath = "/report";
+    public string ReportUrl => $"http://127.0.0.1:{Port}{ReportPath}";
+
+    /// <summary>
+    /// Applies an agent's own report (<see cref="AgentReport"/>), on a thread-pool thread; returns what happened, which
+    /// the reporter gets back. Unset: reports are refused.
+    /// </summary>
+    public Func<AgentReport, AgentReportOutcome>? ReportHandler { get; set; }
+
     /// <summary>Handles an MCP request body for a node (thread-pool thread); <c>null</c> = no body (a notification).</summary>
     public Func<Guid, string, string?>? McpHandler { get; set; }
 
@@ -95,6 +104,7 @@ public sealed class AgentHookServer : IDisposable
                     : AcceptedResponse,
                 { } r when !TokenMatches(r.Token) => ForbiddenResponse,
                 { Method: "POST", Path: OutsidePath } r when ParseEvent(r.Body) is { } e => RaiseOutside(e),
+                { Method: "POST", Path: ReportPath } r => Report(r.Body),
                 { Method: "POST" } r when ParsePath(r.Path) is { } nodeId && ParseEvent(r.Body) is { } e => Raise(nodeId, e),
                 _ => BadRequestResponse,
             };
@@ -112,16 +122,23 @@ public sealed class AgentHookServer : IDisposable
         return HookResponse?.Invoke(nodeId, e) is { } json ? JsonResponse(json) : OkResponse;
     }
 
+    private byte[] Report(byte[] body)
+    {
+        var outcome = AgentReport.Parse(body) is { } report && ReportHandler is { } handler ? handler(report) : AgentReportOutcome.Invalid;
+        var json = $"{{\"ok\":{(outcome.IsOk() ? "true" : "false")},\"result\":\"{outcome.Code()}\"}}";
+        return outcome.IsOk() ? JsonResponse(json) : JsonResponse(json, "400 Bad Request");
+    }
+
     private byte[] RaiseOutside(AgentEvent e)
     {
         OutsideEventReceived?.Invoke(e);
         return OkResponse;
     }
 
-    private static byte[] JsonResponse(string json)
+    private static byte[] JsonResponse(string json, string status = "200 OK")
     {
         var body = Encoding.UTF8.GetBytes(json);
-        var head = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n");
+        var head = Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n");
         return [.. head, .. body];
     }
 

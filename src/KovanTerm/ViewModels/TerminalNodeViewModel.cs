@@ -98,7 +98,12 @@ public partial class TerminalNodeViewModel : ObservableObject
     /// What the terminal is started with: <see cref="LaunchCommandLine"/> (or the saved command), run through the
     /// launcher that sets <see cref="ExtraEnvironment"/> when the profile has any.
     /// </summary>
-    public string StartupCommandLine => Services.EnvironmentLauncher.Wrap(LaunchCommandLine ?? CommandLine, ExtraEnvironment, IsWsl);
+    public string StartupCommandLine => Services.EnvironmentLauncher.Wrap(LaunchCommandLine ?? CommandLine, LaunchEnvironment, IsWsl);
+
+    // Wrapped anyway, so the node's id comes along for agents' reports (WSL nodes export it themselves)
+    private IReadOnlyDictionary<string, string>? LaunchEnvironment => ExtraEnvironment is { Count: > 0 } env && !IsWsl
+        ? new Dictionary<string, string>(env) { [AgentEnvironment.NodeIdVar] = Id.ToString("D") }
+        : ExtraEnvironment;
     /// <summary>The profile's environment variables (<see cref="TerminalProfile.Environment"/>); not persisted.</summary>
     public IReadOnlyDictionary<string, string>? ExtraEnvironment { get; init; }
     /// <summary>The model picked in the New terminal dialog (Ollama); saved, and set again on every start.</summary>
@@ -287,6 +292,42 @@ public partial class TerminalNodeViewModel : ObservableObject
         if (AgentStatusReducer.FromReport(report) is { } s) SetAgentStatus(s);
     }
 
+    /// <summary>The agent integration reporting through <c>KovanLaunch node …</c> (docs/add-kovan-support.md), if any.</summary>
+    public ReportedAgent ReportedAgent { get; } = new();
+
+    /// <summary>The name the reporting agent gave; <c>null</c> when none holds the node.</summary>
+    [ObservableProperty]
+    public partial string? ReportedAgentName { get; private set; }
+
+    /// <summary>Applies an agent's own report; an agent that goes from working to idle has finished, shown as done.</summary>
+    public AgentReportOutcome ApplyAgentReport(AgentReport report)
+    {
+        var before = ReportedAgent.Status;
+        var outcome = ReportedAgent.Apply(report);
+        if (outcome != AgentReportOutcome.Applied) return outcome;
+        ReportedAgentName = ReportedAgent.Agent;
+        if (report.Kind == AgentReportKind.Release)
+        {
+            ReleaseReportedAgent();
+            return outcome;
+        }
+        if (ReportedAgent.Status is { } s && report.Kind == AgentReportKind.State)
+        {
+            _reports = true;
+            SetAgentStatus(s == AgentStatus.Idle && before?.Status is NodeStatus.Working or NodeStatus.Done ? new AgentStatus(NodeStatus.Done) : s);
+        }
+        return outcome;
+    }
+
+    /// <summary>The reporting agent quit (or its process ended): back to a plain terminal.</summary>
+    public void ReleaseReportedAgent()
+    {
+        ReportedAgent.Release();
+        ReportedAgentName = null;
+        _reports = false;
+        SetAgentStatus(AgentStatus.Idle);
+    }
+
     /// <summary>Updates the status from an agent event (see <see cref="AgentStatusReducer"/>).</summary>
     public void ApplyAgentEvent(AgentEvent e)
     {
@@ -466,6 +507,7 @@ public partial class TerminalNodeViewModel : ObservableObject
         WorkingDirectory = WorkingDirectory,
         Wsl = IsWsl,
         Persistent = IsPersistent,
+        ReportedResume = ReportedAgent.Resume,
         X = Location.X,
         Y = Location.Y,
         Width = Width,
