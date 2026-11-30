@@ -1122,16 +1122,29 @@ public partial class MainViewModel : ObservableObject
 
     // ---- Screen rules ----
 
-    private readonly ScreenRules _screenRules = ScreenRules.Load();
+    private readonly ScreenRules _screenRules = LoadScreenRules();
+
+    private static ScreenRules LoadScreenRules()
+    {
+        var rules = ScreenRules.Load();
+        StatusLog($"screen rules: {string.Join(", ", rules.Sources)}");
+        return rules;
+    }
 
     /// <summary>Should the node's screen be read? Only agents with screen rules.</summary>
     public bool WatchesScreen(TerminalNodeViewModel node) => _screenRules.HasRulesFor(node.AgentKind);
 
-    /// <summary>The bottom of the node's screen was read: match it against the screen rules.</summary>
-    public void OnScreenRead(TerminalNodeViewModel node, string screen)
+    /// <summary>The node's screen and window title were read: match them against the screen rules.</summary>
+    public void OnScreenRead(TerminalNodeViewModel node, string screen, string? title = null)
     {
         if (!Nodes.Contains(node)) return;
-        var rule = _screenRules.Match(node.AgentKind, screen);
+        var rule = _screenRules.Match(node.AgentKind, screen, title);
+        if (rule is { SkipStateUpdate: true })
+        {
+            // An overlay (transcript viewer, picker) hides the screen's state: keep what the node had
+            StatusLog($"{node.Title} screen {rule.Id} -> kept {node.Status}");
+            return;
+        }
         var status = ScreenRules.ToStatus(rule);
         UpdateStatus(node, () => node.ApplyScreen(status));
         if (rule != null) StatusLog($"{node.Title} screen {rule.Id} -> {node.Status}");

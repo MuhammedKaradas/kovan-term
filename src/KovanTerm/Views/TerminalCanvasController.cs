@@ -54,6 +54,8 @@ public sealed class TerminalCanvasController
         public bool ScreenReading;
         /// <summary>When output last arrived / when the screen was last read (<see cref="Environment.TickCount64"/>).</summary>
         public long LastOutput, LastScreenRead;
+        /// <summary>The window title the program last set (OSC 0/2); <c>null</c> = none yet. Written from the reader thread.</summary>
+        public volatile string? Title;
     }
 
     private readonly NodifyEditor _editor;
@@ -101,8 +103,8 @@ public sealed class TerminalCanvasController
     /// <summary>Which nodes' screens to read (those whose agent has screen rules); none if not set.</summary>
     public Func<object, bool>? WatchScreen { get; set; }
 
-    /// <summary>A watched terminal's visible text, read after its output changed.</summary>
-    public event Action<object, string>? ScreenRead;
+    /// <summary>A watched terminal's visible text and window title, read after its output changed.</summary>
+    public event Action<object, string, string?>? ScreenRead;
 
     private readonly TerminalScreenReader _screenReader = new();
     private readonly DispatcherTimer _screenTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
@@ -130,7 +132,7 @@ public sealed class TerminalCanvasController
             Task.Run(() => _screenReader.Read(hwnd)).ContinueWith(t =>
             {
                 entry.ScreenReading = false;
-                if (t.Result is { } text && _byNode.ContainsKey(node)) ScreenRead?.Invoke(node, text);
+                if (t.Result is { } text && _byNode.ContainsKey(node)) ScreenRead?.Invoke(node, text, entry.Title);
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
     }
@@ -160,6 +162,7 @@ public sealed class TerminalCanvasController
         _byNode[node] = entry;
         // The snapshot goes stale as output arrives; it must also be retaken when the size changes (resize, font size)
         var status = new ProgramStatusParser();
+        var titles = new TerminalTitleParser();
         term.Output += data =>
         {
             entry.Dirty = true;
@@ -168,6 +171,7 @@ public sealed class TerminalCanvasController
             if (LocalUrls.FindLast(data) is { } url)
                 host.Dispatcher.BeginInvoke(() => LocalUrlPrinted?.Invoke(node, url));
             // Reader thread: only a vectorized search per chunk unless a status report is in it
+            if (titles.Feed(data) is { } title) entry.Title = title;
             var reports = status.Feed(data);
             if (reports.Count > 0)
                 host.Dispatcher.BeginInvoke(() => ProgramStatusReported?.Invoke(node, reports));

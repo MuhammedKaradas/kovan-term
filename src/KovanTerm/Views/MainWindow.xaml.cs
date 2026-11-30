@@ -47,7 +47,7 @@ public partial class MainWindow : FluentWindow
             if (e.OldItems == null) return;
             foreach (TerminalNodeViewModel n in e.OldItems) _previews.Remove(n);
         };
-        _canvas.ScreenRead += (node, text) => _vm.OnScreenRead((TerminalNodeViewModel)node, text);
+        _canvas.ScreenRead += (node, text, title) => _vm.OnScreenRead((TerminalNodeViewModel)node, text, title);
         _vm.AttentionNeeded += _ => FlashIfInactive();
         InitNotifications();
 

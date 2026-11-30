@@ -1,5 +1,8 @@
 {
-  "//": "Screen rules: an agent's state read from the bottom of its terminal screen, for prompts that send no hook or status report. Matching ignores case, line breaks and repeated spaces. The highest priority match wins; no match means 'no opinion'. Each rule has captured screens in tests/KovanTerm.Tests/ScreenFixtures. Users can add or override rules (same id) in screen-rules.json in Kovan's data folder.",
+  "//": "Screen rules: an agent's state read from its terminal screen and window title, for prompts that send no hook or status report. Syntax: docs/screen-rules.md. The highest priority match wins; no match means 'no opinion'. Each rule has captured screens in tests/KovanTerm.Tests/ScreenFixtures. Bump 'version' with every change; a newer 'kovan' pack in the screen-rules folder of Kovan's data folder replaces this one, and screen-rules.json in Kovan's data folder overrides rules by id.",
+  "pack": "kovan",
+  "version": 2,
+  "min_engine_version": 2,
   "rules": [
     {
       "id": "claude-trust",
@@ -19,11 +22,31 @@
       "all": ["do you want to", "esc to cancel"]
     },
     {
+      "//": "The footer under the prompt box, so the same words typed into the box don't count",
       "id": "claude-working",
       "agent": "claude",
       "state": "working",
       "priority": 50,
+      "region": "after_last_horizontal_rule",
       "any": ["esc to interrupt"]
+    },
+    {
+      "//": "Claude Code puts a spinner at the start of its window title while it works (braille dots; quarter circles since 2.1.228)",
+      "id": "claude-title-working",
+      "agent": "claude",
+      "state": "working",
+      "priority": 40,
+      "region": "osc_title",
+      "line_regex": "^[\\u2800-\\u28FF\\u25D0-\\u25D3]"
+    },
+    {
+      "//": "...and a star when it waits for input",
+      "id": "claude-title-idle",
+      "agent": "claude",
+      "state": "idle",
+      "priority": 5,
+      "region": "osc_title",
+      "line_regex": "^\\u2733\\s"
     },
     {
       "id": "codex-trust",
