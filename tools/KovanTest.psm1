@@ -53,9 +53,21 @@ function Assert-KovanTestDataDir {
 function New-KovanDataDir {
     # Empties (or creates) a test data folder and returns its full path
     param([string]$Path = (Get-KovanDefaultDataDir))
+    # Only a folder under %TEMP%, or one this module made before (it has the marker file), is emptied: a mistyped
+    # -DataDir must not wipe a real folder
     $full = Assert-KovanTestDataDir $Path
-    if (Test-Path $full) { Remove-Item -Recurse -Force $full }
+    $marker = Join-Path $full '.kovan-test-data'
+    $temp = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\') + '\'
+    if (Test-Path $full) {
+        $ours = $full.StartsWith($temp, [StringComparison]::OrdinalIgnoreCase) -or (Test-Path $marker)
+        $empty = -not (Get-ChildItem -Force $full | Select-Object -First 1)
+        if (-not $ours -and -not $empty) {
+            throw "Refusing to empty $full`: it isn't under %TEMP% and wasn't made by these scripts. Use an empty or new folder."
+        }
+        Remove-Item -Recurse -Force $full
+    }
     New-Item -ItemType Directory -Force $full | Out-Null
+    New-Item -ItemType File -Force $marker | Out-Null
     $full
 }
 
