@@ -30,15 +30,15 @@ public partial class MainViewModel
         try
         {
             return _dispatcher.Invoke<AgentReportOutcome?>(() => ApplyAgentReport(report, parents), DispatcherPriority.Normal,
-                CancellationToken.None, ReportTimeout) ?? AgentReportOutcome.UnknownNode;
+                CancellationToken.None, ReportTimeout) ?? AgentReportOutcome.Busy;
         }
         catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
         {
-            return AgentReportOutcome.UnknownNode;
+            return AgentReportOutcome.Busy;
         }
     }
 
-    internal AgentReportOutcome ApplyAgentReport(AgentReport report, IReadOnlyDictionary<int, int>? parents)
+    public AgentReportOutcome ApplyAgentReport(AgentReport report, IReadOnlyDictionary<int, int>? parents)
     {
         TerminalNodeViewModel? node = null;
         int? agentPid = null;
@@ -54,6 +54,14 @@ public partial class MainViewModel
         {
             StatusLog($"report from {report.Source} for an unknown node (node {report.NodeId}, pid {report.ProcessId})");
             return AgentReportOutcome.UnknownNode;
+        }
+
+        // A program run by Claude Code or Codex (their Bash tool, say) is that node's descendant too: it must not take
+        // over a node whose status comes from the agent's own hooks or reports
+        if (node.AgentKind is { Length: > 0 })
+        {
+            StatusLog($"{node.Title} report from {report.Source} refused: the node runs {node.AgentKind}");
+            return AgentReportOutcome.NodeHasAgent;
         }
 
         var outcome = AgentReportOutcome.Invalid;

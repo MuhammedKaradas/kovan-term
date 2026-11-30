@@ -95,6 +95,11 @@ internal static class Report
             return 3;
         }
         if (answer.Value.Ok) return 0;
+        if (answer.Value.Result == "busy")
+        {
+            Console.Error.WriteLine("Kovan is busy and didn't take the report in time.");
+            return 3;
+        }
         Console.Error.WriteLine($"Kovan refused the report: {answer.Value.Result}");
         return 1;
     }

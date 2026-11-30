@@ -126,7 +126,8 @@ public sealed class AgentHookServer : IDisposable
     {
         var outcome = AgentReport.Parse(body) is { } report && ReportHandler is { } handler ? handler(report) : AgentReportOutcome.Invalid;
         var json = $"{{\"ok\":{(outcome.IsOk() ? "true" : "false")},\"result\":\"{outcome.Code()}\"}}";
-        return outcome.IsOk() ? JsonResponse(json) : JsonResponse(json, "400 Bad Request");
+        return outcome.IsOk() ? JsonResponse(json)
+            : JsonResponse(json, outcome == AgentReportOutcome.Busy ? "503 Service Unavailable" : "400 Bad Request");
     }
 
     private byte[] RaiseOutside(AgentEvent e)

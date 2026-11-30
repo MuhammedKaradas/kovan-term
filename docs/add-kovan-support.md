@@ -42,8 +42,9 @@ Your agent makes three kinds of reports through `"$KOVAN_BIN_PATH"`:
 - Going from `working` to `idle` shows the node as **done** until the next turn.
 - `--agent` is the name users see. `--source` identifies your integration: keep it stable and unique, letters, digits
   and `. _ : -`. Sources starting with `kovan:` are Kovan's own.
-- `--seq` is optional but recommended. It must grow with every report from your source; a timestamp in milliseconds
-  works well. Kovan ignores a report whose number isn't higher than the last one it accepted from your source, so a
+- `--seq` is optional but recommended. It must grow with every report from your source, also across runs of your
+  agent (Kovan remembers the last one per node until it restarts), so use a timestamp in milliseconds, not a counter
+  that starts again at 1. Kovan ignores a report whose number isn't higher than the last one it accepted from your source, so a
   late or reordered report can't overwrite a newer state.
 - The node id can be given as the first argument (`node report-agent <id> …`); by default it's `KOVAN_NODE_ID`, and
   without it Kovan finds the node from the reporting process.
@@ -72,7 +73,7 @@ Kovan types the command into a shell, so it must follow these rules, or the repo
 `invalid_resume_argv` and not applied:
 
 - The first word is a plain command name on the user's `PATH` (`my-agent`, `my-agent.cmd`), not a path.
-- No argument contains `'`, `"`, `` ` ``, `%` or a control character.
+- No argument contains `'`, `"`, `` ` ``, `%`, a typographic quote (`‘ ’ ‚ ‛ “ ” „ ‟`) or a control character.
 - At most 64 arguments and 8 KiB in total.
 
 A command that can't be found any more is skipped; the node opens as before.
@@ -102,9 +103,9 @@ process ends and releases the node itself. This is a safety net, not a replaceme
 | Code | Meaning |
 | --- | --- |
 | `0` | Applied, or ignored because it wasn't newer than the last report (`--seq`) |
-| `1` | Refused; the reason is on stderr: `invalid_report`, `invalid_resume_argv`, `resume_not_accepted` (your source doesn't hold the node), `unknown_node` |
+| `1` | Refused; the reason is on stderr: `invalid_report`, `invalid_resume_argv`, `resume_not_accepted` (your source doesn't hold the node), `unknown_node`, `node_has_agent` (the node runs an agent Kovan follows itself, such as Claude Code or Codex, and your program was started from it) |
 | `2` | Wrong arguments; the usage is on stderr |
-| `3` | Not in a Kovan terminal, or Kovan didn't answer (closed, busy) |
+| `3` | Not in a Kovan terminal, or Kovan didn't answer in time (closed, busy: `busy`, status 503) |
 
 ## Check your integration
 

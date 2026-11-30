@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net.Http;
 using System.Text;
 using KovanTerm.Models;
@@ -101,6 +102,8 @@ public sealed class AgentReportTests
     [InlineData(new[] { "agent", "%PATH%" }, false)]
     [InlineData(new[] { "agent", "`whoami`" }, false)]
     [InlineData(new[] { "agent", "line\nbreak" }, false)]
+    [InlineData(new[] { "agent", "x\u2019; Start-Process calc; \u2019" }, false)] // PowerShell takes typographic quotes as quotes
+    [InlineData(new[] { "agent", "say \u201Chi\u201D" }, false)]
     public void ResumeArgv_IsCheckedBeforeKovanRunsIt(string[] argv, bool valid) =>
         Assert.Equal(valid, ReportedAgent.ValidResumeArgv(argv));
 
@@ -262,5 +265,56 @@ public sealed class AgentReportTests
         Assert.Equal((System.Net.HttpStatusCode.BadRequest, """{"ok":false,"result":"resume_not_accepted"}"""),
             await Post("""{"kind":"state","source":"a","state":"working"}"""));
         Assert.Equal((System.Net.HttpStatusCode.BadRequest, """{"ok":false,"result":"invalid_report"}"""), await Post("{}"));
+    }
+}
+
+public sealed class AgentReportNodeTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "kovan-test-" + Guid.NewGuid().ToString("N"));
+
+    public AgentReportNodeTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
+    }
+
+    [Fact]
+    public void AProgramRunByClaude_CantTakeItsNode()
+    {
+        var bin = Directory.CreateDirectory(Path.Combine(_dir, "bin")).FullName;
+        foreach (var exe in new[] { "claude.exe", "pwsh.exe" }) File.WriteAllText(Path.Combine(bin, exe), "");
+        NodeState Node(string command) => new() { Id = Guid.NewGuid(), Title = command, CommandLine = command, Width = 400, Height = 300 };
+        var claude = Node("claude");
+        var shell = Node("pwsh");
+        var store = new WorkspaceStore(Path.Combine(_dir, "workspace.json"));
+        store.Save(new WorkspaceState { Nodes = [claude, shell] });
+        var resolver = new CommandResolver(path: bin, pathExt: ".exe");
+        var vm = new MainViewModel(store, new ProfileStore(Path.Combine(_dir, "profiles.json")), resolver,
+            new WslLauncher(resolver, () => ""), new AntigravityConversationsTests.NoDialogs(), new SettingsStore(Path.Combine(_dir, "settings.json")));
+        var report = new AgentReport(AgentReportKind.State, "other-cli", "Other", "working", null, 1);
+
+        // Claude's Bash tool ran another agent CLI that reports: Claude's hooks keep the node
+        Assert.Equal(AgentReportOutcome.NodeHasAgent, vm.ApplyAgentReport(report with { NodeId = claude.Id }, null));
+        Assert.Equal(AgentReportOutcome.Applied, vm.ApplyAgentReport(report with { NodeId = shell.Id }, null));
+        Assert.Equal(NodeStatus.Working, vm.Nodes.Single(n => n.Id == shell.Id).Status);
+    }
+}
+
+public sealed class ReportEndpointTests
+{
+    [Fact]
+    public void Delete_LeavesAnotherRunsFile()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"kovan-endpoint-{Guid.NewGuid():N}");
+        var first = new ReportEndpoint(path);
+        first.Write("http://127.0.0.1:1/report", "a");
+        new ReportEndpoint(path).Write("http://127.0.0.1:2/report", "b"); // a second Kovan on the same data folder
+        first.Delete();
+        Assert.True(File.Exists(path));
+        var mine = new ReportEndpoint(path);
+        mine.Write("http://127.0.0.1:3/report", "c");
+        mine.Delete();
+        Assert.False(File.Exists(path));
     }
 }

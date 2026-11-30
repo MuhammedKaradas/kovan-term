@@ -73,6 +73,10 @@ public enum AgentReportOutcome
     /// <summary>A resume command or release from a source that doesn't hold the node.</summary>
     ResumeNotAccepted,
     UnknownNode,
+    /// <summary>The node runs an agent Kovan follows itself (Claude Code's hooks, Codex…): another program can't take it.</summary>
+    NodeHasAgent,
+    /// <summary>Kovan didn't get to the report in time (its UI thread was busy); it may or may not have been applied.</summary>
+    Busy,
 }
 
 public static class AgentReportOutcomes
@@ -84,6 +88,8 @@ public static class AgentReportOutcomes
         AgentReportOutcome.Invalid => "invalid_report",
         AgentReportOutcome.InvalidResumeArgv => "invalid_resume_argv",
         AgentReportOutcome.ResumeNotAccepted => "resume_not_accepted",
+        AgentReportOutcome.NodeHasAgent => "node_has_agent",
+        AgentReportOutcome.Busy => "busy",
         _ => "unknown_node",
     };
 
@@ -164,14 +170,14 @@ public sealed partial class ReportedAgent
 
     /// <summary>
     /// A resume command Kovan can run safely after a restart: a plain command name on PATH first (no path, so a report
-    /// can't point it at a file), no apostrophes, quotes, <c>%</c> or control characters (it's typed into PowerShell or
-    /// cmd), at most <see cref="MaxArguments"/> arguments and <see cref="MaxArgvLength"/> characters.
+    /// can't point it at a file), no apostrophes, quotes (PowerShell also takes the typographic ones, U+2018–U+201F, as
+    /// quotes), <c>%</c> or control characters (it's typed into PowerShell or cmd), at most <see cref="MaxArguments"/> arguments and <see cref="MaxArgvLength"/> characters.
     /// </summary>
     public static bool ValidResumeArgv(IReadOnlyList<string> argv) =>
         argv.Count is > 0 and <= MaxArguments
         && argv.Sum(a => a.Length + 1) <= MaxArgvLength
         && CommandName().IsMatch(argv[0])
-        && argv.All(a => !a.Any(c => c is '\'' or '"' or '%' or '`' || char.IsControl(c)));
+        && argv.All(a => !a.Any(c => c is '\'' or '"' or '%' or '`' or (>= '\u2018' and <= '\u201F') || char.IsControl(c)));
 
     private static bool ValidName(string s) => s.Length is > 0 and <= MaxNameLength && SourceName().IsMatch(s);
     private static bool ValidLabel(string s) => s.Length is > 0 and <= MaxNameLength && !s.Any(char.IsControl);

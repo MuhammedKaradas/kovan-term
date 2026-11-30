@@ -11,12 +11,15 @@ public sealed class ReportEndpoint(string? path = null)
 {
     public string Path { get; } = path ?? System.IO.Path.Combine(AppPaths.DataDirectory, "kovan.endpoint");
 
+    private string? _written;
+
     public void Write(string url, string token)
     {
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-            File.WriteAllText(Path, $"{url}\n{token}\n");
+            _written = $"{url}\n{token}\n";
+            File.WriteAllText(Path, _written);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -24,9 +27,16 @@ public sealed class ReportEndpoint(string? path = null)
         }
     }
 
+    /// <summary>
+    /// Deletes the file if it's still the one this run wrote: a second Kovan started on the same data folder may have
+    /// replaced it, and its terminals still need it.
+    /// </summary>
     public void Delete()
     {
-        try { File.Delete(Path); }
+        try
+        {
+            if (_written != null && File.Exists(Path) && File.ReadAllText(Path) == _written) File.Delete(Path);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }
