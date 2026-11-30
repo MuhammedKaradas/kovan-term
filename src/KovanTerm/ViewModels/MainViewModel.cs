@@ -176,8 +176,8 @@ public partial class MainViewModel : ObservableObject
         {
             _hooks = new ClaudeHooks(hookServer);
             hookServer.EventReceived += (id, e) => _dispatcher.BeginInvoke(() => OnAgentEvent(id, e));
-            var mesh = new MeshServer(MeshBoard, () => _meshAgents);
-            hookServer.McpHandler = mesh.Handle;
+            var mesh = new MeshServer(MeshBoard, () => _meshAgents, MeshCanvas);
+            hookServer.McpHandler = mesh.HandleAsync;
             hookServer.HookResponse = InboxReminder;
         }
         BoardPanel = new BoardViewModel(MeshBoard);
@@ -1254,11 +1254,15 @@ public partial class MainViewModel : ObservableObject
     // Read by the MCP server on socket threads: replaced as a whole, never changed in place
     private volatile IReadOnlyList<MeshAgent> _meshAgents = [];
 
-    private void UpdateMeshAgents() => _meshAgents = Nodes
-        .Where(n => n.AgentKind is { Length: > 0 })
-        .Select(n => new MeshAgent(n.Id, MeshName(n), n.WorkingDirectory, n.Worktree?.Branch,
-            AgentStatusReducer.Describe(new AgentStatus(n.Status)) is { } s ? s.ToLowerInvariant() : "idle"))
-        .ToList();
+    private void UpdateMeshAgents()
+    {
+        _meshAgents = Nodes
+            .Where(n => n.AgentKind is { Length: > 0 })
+            .Select(n => new MeshAgent(n.Id, MeshName(n), n.WorkingDirectory, n.Worktree?.Branch,
+                AgentStatusReducer.Describe(new AgentStatus(n.Status)) is { } s ? s.ToLowerInvariant() : "idle"))
+            .ToList();
+        UpdateMeshNodes();
+    }
 
     /// <summary>"Claude Code (a1b2)": the title plus a short id, so two nodes with the same title can be told apart.</summary>
     public static string MeshName(TerminalNodeViewModel n) => $"{n.Title} ({n.Id.ToString("N")[..4]})";
@@ -1677,7 +1681,11 @@ public partial class MainViewModel : ObservableObject
             foreach (TerminalNodeViewModel n in e.NewItems) n.PropertyChanged += OnNodePropertyChanged;
         }
         if (e.OldItems != null)
-            foreach (TerminalNodeViewModel n in e.OldItems) n.PropertyChanged -= OnNodePropertyChanged;
+            foreach (TerminalNodeViewModel n in e.OldItems)
+            {
+                n.PropertyChanged -= OnNodePropertyChanged;
+                ForgetOutput(n);
+            }
         UpdateAgentCounts();
         ScheduleSave();
     }
@@ -1704,6 +1712,10 @@ public partial class MainViewModel : ObservableObject
             or nameof(TerminalNodeViewModel.SessionId) or nameof(TerminalNodeViewModel.Url) or nameof(TerminalNodeViewModel.NoteText)
             or nameof(TerminalNodeViewModel.Title))
             ScheduleSave();
+        // The mesh's node tools see whether a terminal can take input, and its name
+        if (e.PropertyName is nameof(TerminalNodeViewModel.IsStarting) or nameof(TerminalNodeViewModel.IsDormant)
+            or nameof(TerminalNodeViewModel.Title))
+            UpdateMeshAgents();
     }
 
     partial void OnViewportZoomChanged(double value) => ScheduleSave();

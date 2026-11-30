@@ -46,6 +46,9 @@
   <ItemGroup>
     <Resource Include="Resources\kovan-64.png" />
     <EmbeddedResource Include="Resources\screen-rules.json" LogicalName="KovanTerm.Resources.screen-rules.json" />
+    <!-- How agents use the mesh's node tools (#157): in the app for printing it, and next to KovanTerm.exe for reading it -->
+    <EmbeddedResource Include="Resources\kovan-skill.md" LogicalName="KovanTerm.Resources.kovan-skill.md" />
+    <None Update="Resources\kovan-skill.md" Link="kovan-skill.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

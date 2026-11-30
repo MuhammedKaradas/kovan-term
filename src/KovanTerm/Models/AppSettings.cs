@@ -60,6 +60,15 @@ public sealed record AppSettings
     public double StatusLightTop { get; init; } = 0.4;
     /// <summary>The status light as one dot (yellow over green), without counts.</summary>
     public bool StatusLightCompact { get; init; }
+    /// <summary>
+    /// Agents can open terminals next to them, type into the ones they opened, read terminals' output and wait for it
+    /// (the mesh's node tools, #157).
+    /// </summary>
+    public bool MeshNodeTools { get; init; } = true;
+    /// <summary>Agents can also type into terminals they didn't open (in their project or group).</summary>
+    public bool MeshWriteToAnyNode { get; init; }
+    /// <summary>How many terminals one agent may have open at once.</summary>
+    public int MeshMaxOpenNodes { get; init; } = Services.Mesh.MeshNodePolicy.DefaultMaxOpenNodes;
     /// <summary>Windows doesn't go to sleep on its own while an agent is working.</summary>
     public bool KeepAwakeWhileWorking { get; init; } = true;
     /// <summary>Send crash reports (<see cref="Services.CrashReports"/>); <c>null</c> until the user is asked.</summary>

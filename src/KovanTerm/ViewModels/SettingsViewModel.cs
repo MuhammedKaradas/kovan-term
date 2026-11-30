@@ -37,6 +37,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         NotifyWhenWaiting = s.NotifyWhenWaiting;
         NotifyWhenDone = s.NotifyWhenDone;
         KeepAwakeWhileWorking = s.KeepAwakeWhileWorking;
+        MeshNodeTools = s.MeshNodeTools;
+        MeshWriteToAnyNode = s.MeshWriteToAnyNode;
         StatusLight = s.StatusLight;
         SkipPermissionsEverywhere = s.SkipPermissionsEverywhere;
         ShowOutsideSessions = s.ShowOutsideSessions;
@@ -84,6 +86,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool NotifyWhenWaiting { get; set; }
     [ObservableProperty] public partial bool NotifyWhenDone { get; set; }
     [ObservableProperty] public partial bool KeepAwakeWhileWorking { get; set; }
+    [ObservableProperty] public partial bool MeshNodeTools { get; set; }
+    [ObservableProperty] public partial bool MeshWriteToAnyNode { get; set; }
     [ObservableProperty] public partial bool StatusLight { get; set; }
     [ObservableProperty] public partial bool SkipPermissionsEverywhere { get; set; }
     [ObservableProperty] public partial bool ShowOutsideSessions { get; set; }
@@ -125,6 +129,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnNotifyWhenWaitingChanged(bool value) => Save();
     partial void OnNotifyWhenDoneChanged(bool value) => Save();
     partial void OnKeepAwakeWhileWorkingChanged(bool value) => Save();
+    partial void OnMeshNodeToolsChanged(bool value) => Save();
+    partial void OnMeshWriteToAnyNodeChanged(bool value) => Save();
     partial void OnStatusLightChanged(bool value) => Save();
     partial void OnSkipPermissionsEverywhereChanged(bool value) => Save();
 
@@ -176,6 +182,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             NotifyWhenWaiting = NotifyWhenWaiting,
             NotifyWhenDone = NotifyWhenDone,
             KeepAwakeWhileWorking = KeepAwakeWhileWorking,
+            MeshNodeTools = MeshNodeTools,
+            MeshWriteToAnyNode = MeshWriteToAnyNode,
             StatusLight = StatusLight,
             SkipPermissionsEverywhere = SkipPermissionsEverywhere,
             OpenWebLinksInPreview = OpenWebLinksInPreview,

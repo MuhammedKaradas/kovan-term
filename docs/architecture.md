@@ -343,6 +343,18 @@ an agent with unread messages gets a prompt, Kovan's answer to its `UserPromptSu
 instructions say so), size- and rate-limited. The **Board** tab of the right panel shows the tasks (the user can add,
 start, finish, reopen and delete them, or drag a card onto another column), the leases and every message.
 
+With the node tools (#157, [agent-node-tools.md](agent-node-tools.md)) agents also drive the canvas: `node_list`,
+`node_spawn`, `node_run`, `node_read`, `node_wait_output`, `agent_wait`, `node_close`. `MeshServer` keeps the rules
+(an agent reaches its own workspace's terminals in its project or group frame and the ones it opened; it types into and
+closes only what it opened unless a setting allows typing elsewhere; at most a few open per agent) and the waits, and
+reaches the canvas through `IMeshCanvas`, which `MainViewModel` implements on the UI thread. A spawned node is placed
+next to the agent with `NodePlacement`, isn't made current and isn't focused, so neither the keyboard focus nor the
+viewport moves (#35); `NodeState.OpenedBy` remembers who opened it. Every terminal's recent raw output goes into a
+`NodeOutput` (32k characters, appended on the reader thread, escape sequences removed only when read); waits await
+the next append or the next status change (`IMeshCanvas.Changed`, raised from `UpdateMeshAgents`) and hold no thread.
+`AgentHookServer` calls the MCP handler asynchronously and gives it up to `McpTimeout` (the longest wait plus 15 s)
+rather than a hook's 5 s.
+
 The Board is also the kanban for the user's own work (#16), kept in the panel rather than as a canvas node: a node
 would be one more HWND-free but large WPF surface to snapshot and keep in view, and the panel already shows the same
 tasks the agents see. **Give to an agent** (the person icon on a card) picks an agent on the canvas, pastes the task

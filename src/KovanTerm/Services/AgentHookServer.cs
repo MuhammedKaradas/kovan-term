@@ -53,7 +53,10 @@ public sealed class AgentHookServer : IDisposable
     public Func<Guid, AgentEvent, string?>? HookResponse { get; set; }
 
     /// <summary>Handles an MCP request body for a node (thread-pool thread); <c>null</c> = no body (a notification).</summary>
-    public Func<Guid, string, string?>? McpHandler { get; set; }
+    public Func<Guid, string, CancellationToken, Task<string?>>? McpHandler { get; set; }
+
+    /// <summary>The longest an MCP call may take: the longest mesh wait, plus a margin.</summary>
+    public static readonly TimeSpan McpTimeout = Mesh.MeshServer.MaxWait + TimeSpan.FromSeconds(15);
 
     public AgentHookServer()
     {
@@ -91,19 +94,34 @@ public sealed class AgentHookServer : IDisposable
                 { } r when ParseMcpPath(r.Path) is var (mcpNode, mcpToken) =>
                     !TokenMatches(mcpToken) ? ForbiddenResponse
                     : r.Method != "POST" ? MethodNotAllowedResponse
-                    : McpHandler?.Invoke(mcpNode, Encoding.UTF8.GetString(r.Body)) is { } json ? JsonResponse(json)
+                    : await HandleMcp(mcpNode, r.Body) is { } json ? JsonResponse(json)
                     : AcceptedResponse,
                 { } r when !TokenMatches(r.Token) => ForbiddenResponse,
                 { Method: "POST", Path: OutsidePath } r when ParseEvent(r.Body) is { } e => RaiseOutside(e),
                 { Method: "POST" } r when ParsePath(r.Path) is { } nodeId && ParseEvent(r.Body) is { } e => Raise(nodeId, e),
                 _ => BadRequestResponse,
             };
-            await stream.WriteAsync(response, timeout.Token);
+            // A long MCP call (a wait) used up the read timeout: the answer gets its own
+            using var write = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+            write.CancelAfter(RequestTimeout);
+            await stream.WriteAsync(response, write.Token);
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or SocketException or ObjectDisposedException)
         {
             Debug.WriteLine($"Hook request failed: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// An MCP call may wait (the mesh's <c>node_wait_output</c>, <c>agent_wait</c>) far longer than a hook request:
+    /// it gets <see cref="McpTimeout"/>, and holds no thread while it waits.
+    /// </summary>
+    private async Task<string?> HandleMcp(Guid node, byte[] body)
+    {
+        if (McpHandler == null) return null;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+        timeout.CancelAfter(McpTimeout);
+        return await McpHandler(node, Encoding.UTF8.GetString(body), timeout.Token);
     }
 
     private byte[] Raise(Guid nodeId, AgentEvent e)
