@@ -1,4 +1,4 @@
-# 0005: Plugins: data packs first, out-of-process plugins later, no in-process plugins
+# 0006: Plugins: data packs first, out-of-process plugins later, no in-process plugins
 
 - **Status:** Proposed (research outcome; nothing is built by this record)
 - **Date:** 2026-12-01
@@ -94,7 +94,7 @@ Cons:
 | **Permissions model** | Install-time review of what the pack contains | Enforceable per call on Kovan's API (below) | Not enforceable |
 | **Distribution** | Reviewed list in the repo (auto-update allowed) + a local file the user picks | Local install of a folder the user picks; a reviewed list later | Same as B, with more at stake |
 | **Startup cost** | Parsing a few JSON files: expected well under 10 ms, to be measured | None if plugins start on first use; a process start (tens to hundreds of ms) off the UI thread otherwise | Assembly load + JIT per plugin on startup, on the UI thread for anything with UI |
-| **Frame-time cost** | Screen rules run off the UI thread already; regex timeouts cap the worst case. Expect none | None on the UI thread for headless plugins. A web node costs like a preview node (~25 MB per page, snapshots in snapshot mode) | Unbounded |
+| **Frame-time cost** | The screen is read off the UI thread; matching runs on it, measured at about 26 µs per read (PR #165), and regex timeouts (20 ms) cap the worst case. Expect none | None on the UI thread for headless plugins. A web node costs like a preview node (~25 MB per page, snapshots in snapshot mode) | Unbounded |
 | **Memory** | Negligible | A process per running plugin (a small .NET or Node process is tens of MB); web nodes as above | Shared, unbounded |
 | **API stability** | File formats with `version` / `min_engine_version`; adding fields is cheap | One versioned protocol, the same agents use; additive changes | Every internal type a plugin touches |
 | **What it can add** | Profiles, status rules, colors, snippets | Commands, background automation, node and mesh actions, web UI in a node | Anything |
@@ -110,12 +110,12 @@ One JSON file per pack, comments and trailing commas allowed like `profiles.json
 {
   "pack": "example-agents",            // id: lowercase, letters, digits, '-'; unique
   "name": "Example agents",
-  "version": "1.2.0",                  // SemVer; a newer version replaces the installed one
-  "minKovan": "0.3.0",                 // packs newer than the app are skipped with a message, not half-loaded
+  "version": 12,                       // grows with every change; a higher version replaces the installed one
+  "min_engine_version": 2,             // packs this Kovan can't understand are skipped with a message, not half-loaded
   "author": "…",
   "homepage": "https://…",
   "profiles":     [ { "id": "my-agent", "name": "My Agent", "executable": "my-agent", "color": "#3B78FF" } ],
-  "screenRules":  [ { "id": "my-agent-permission", "agent": "my-agent", "state": "blocked", "kind": "permission",
+  "rules":        [ { "id": "my-agent-permission", "agent": "my-agent", "state": "blocked", "kind": "permission",
                       "priority": 80, "all": ["allow this action", "esc to cancel"] } ],
   "colorSchemes": [ { "name": "My Scheme", "dark": true, "background": "#1E1E2E", "foreground": "#CDD6F4",
                       "selection": "#585B70", "palette": ["#45475A", "…16 entries…"] } ],
@@ -213,7 +213,7 @@ that can actually read their code. No arbitrary URLs and no auto-update for code
 
 | Stage | What | Depends on | Done when |
 |---|---|---|---|
-| 0 | Versioned screen rule packs: `version`, `min_engine_version`, opt-in fetch from the repo | #155 (in progress) | As in #155; the pack envelope is the one above, so later content types don't need a new format |
+| 0 | Versioned screen rule packs: `version`, `min_engine_version`, opt-in fetch from the repo | #155 (PR #165) | As in #155. PR #165's rule files already use `pack`, `version` and `min_engine_version`; the envelope above adds content keys next to `rules`, so later content types don't need a new format |
 | 1 | Packs for color schemes and profiles: loader, `<data dir>\packs`, install/review dialog, Settings list, reviewed folder in the repo with CI | Stage 0 | Packs load without measurable startup or frame-time change (`KOVAN_PERF_SELFTEST`, startup time before and after); profile and secret rules covered by unit tests |
 | 1b | Ask users what they'd build | #106 (first release) | A short question in the release notes / discussions; answers recorded here as an addendum |
 | 2 | Headless out-of-process plugins: manifest, grants, per-plugin tokens, job object, local folder install | #156, #157 merged; stage 1b says someone wants this | A sample plugin in the repo; perf self-test unchanged with it running; a plugin killed mid-call leaves Kovan responsive |
