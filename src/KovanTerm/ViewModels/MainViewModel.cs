@@ -1128,6 +1128,7 @@ public partial class MainViewModel : ObservableObject
     {
         var rules = ScreenRules.Load();
         StatusLog($"screen rules: {string.Join(", ", rules.Sources)}");
+        foreach (var warning in rules.Warnings) StatusLog($"screen rules: {warning}");
         return rules;
     }
 

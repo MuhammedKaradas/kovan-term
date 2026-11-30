@@ -63,6 +63,9 @@ public sealed class ScreenRules
     /// <summary>Which packs were loaded, for the status log: <c>kovan v3 (built in)</c>.</summary>
     public IReadOnlyList<string> Sources { get; private init; } = [];
 
+    /// <summary>Files and rules that were skipped and why, for the status log: a user's typo shouldn't fail silently.</summary>
+    public IReadOnlyList<string> Warnings { get; private init; } = [];
+
     /// <summary>
     /// The rules: the built-in pack, or a newer pack of the same name from <c>&lt;data dir&gt;\screen-rules\</c>; other
     /// packs in that folder are added; the user's file (same id replaces, new ids are added) wins over all of them.
@@ -71,7 +74,8 @@ public sealed class ScreenRules
     {
         using var stream = typeof(ScreenRules).Assembly.GetManifestResourceStream("KovanTerm.Resources.screen-rules.json")
             ?? throw new InvalidOperationException("screen-rules.json resource missing");
-        var builtIn = ParsePack(new StreamReader(stream).ReadToEnd(), BuiltInPack);
+        var warnings = new List<string>();
+        var builtIn = ParsePack(new StreamReader(stream).ReadToEnd(), BuiltInPack, warnings);
         var packs = new Dictionary<string, (ScreenRulePack Pack, string Source)>(StringComparer.OrdinalIgnoreCase)
         {
             [builtIn.Pack] = (builtIn, "built in"),
@@ -82,10 +86,10 @@ public sealed class ScreenRules
         {
             foreach (var file in Directory.EnumerateFiles(packFolder, "*.json").Order(StringComparer.OrdinalIgnoreCase))
             {
-                if (TryRead(file, Path.GetFileNameWithoutExtension(file)) is not { } pack) continue;
+                if (TryRead(file, Path.GetFileNameWithoutExtension(file), warnings) is not { } pack) continue;
                 if (pack.MinEngineVersion > EngineVersion)
                 {
-                    Debug.WriteLine($"Screen rule pack {file} needs a newer Kovan (engine {pack.MinEngineVersion}), skipped");
+                    warnings.Add($"{Path.GetFileName(file)} needs a newer Kovan (rule engine {pack.MinEngineVersion}), skipped");
                     continue;
                 }
                 if (!packs.TryGetValue(pack.Pack, out var have) || pack.Version > have.Pack.Version)
@@ -103,12 +107,13 @@ public sealed class ScreenRules
         }
 
         userFile ??= Path.Combine(AppPaths.DataDirectory, "screen-rules.json");
-        if (File.Exists(userFile) && TryRead(userFile, "user") is { } user)
+        if (File.Exists(userFile) && TryRead(userFile, "user", warnings) is { } user)
         {
             AddOrReplace(rules, user.Rules);
             sources.Add($"user ({Path.GetFileName(userFile)})");
         }
-        return new ScreenRules(rules) { Sources = sources };
+        foreach (var w in warnings) Debug.WriteLine($"Screen rules: {w}");
+        return new ScreenRules(rules) { Sources = sources, Warnings = warnings };
     }
 
     private static void AddOrReplace(List<ScreenRule> rules, IEnumerable<ScreenRule> add)
@@ -120,15 +125,18 @@ public sealed class ScreenRules
         }
     }
 
-    private static ScreenRulePack? TryRead(string file, string defaultName)
+    private static ScreenRulePack? TryRead(string file, string defaultName, List<string> warnings)
     {
         try
         {
-            return ParsePack(File.ReadAllText(file), defaultName);
+            var before = warnings.Count;
+            var pack = ParsePack(File.ReadAllText(file), defaultName, warnings);
+            for (var i = before; i < warnings.Count; i++) warnings[i] = $"{Path.GetFileName(file)}: {warnings[i]}";
+            return pack;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            Debug.WriteLine($"Couldn't read screen rules {file}, skipped: {ex.Message}");
+            warnings.Add($"couldn't read {Path.GetFileName(file)}, skipped: {ex.Message}");
             return null;
         }
     }
@@ -136,10 +144,11 @@ public sealed class ScreenRules
     public static List<ScreenRule> Parse(string json) => ParsePack(json, "user").Rules;
 
     /// <summary>
-    /// A rule file. A rule that can't be understood (an unknown field, a bad regex) is skipped with a debug message,
-    /// so one mistake in a user's file doesn't throw away the rest; JSON that isn't a rule file throws.
+    /// A rule file. A rule that can't be understood (an unknown field, a bad regex) is skipped and added to
+    /// <paramref name="warnings"/>, so one mistake in a user's file doesn't throw away the rest; JSON that isn't a
+    /// rule file throws.
     /// </summary>
-    public static ScreenRulePack ParsePack(string json, string defaultName)
+    public static ScreenRulePack ParsePack(string json, string defaultName, List<string>? warnings = null)
     {
         using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         var root = doc.RootElement;
@@ -158,13 +167,14 @@ public sealed class ScreenRules
             }
             catch (FormatException ex)
             {
-                Debug.WriteLine($"Screen rule skipped: {ex.Message}");
+                warnings?.Add($"rule skipped: {ex.Message}");
             }
         }
         return new ScreenRulePack(name, version, minEngine, rules);
     }
 
     private static readonly HashSet<string> RuleFields = ["id", "agent", "state", "kind", "detail", "priority", "skip_state_update", "//"];
+    private static readonly string[] PositiveClauses = ["contains", "regex", "line_regex", "all", "any"];
 
     private static ScreenRule ParseRule(JsonElement item)
     {
@@ -178,6 +188,9 @@ public sealed class ScreenRules
             throw new FormatException($"{id}: state must be blocked, working or idle");
         var condition = ScreenCondition.Parse(item, ScreenRegion.Default, RuleFields, id)
             ?? throw new FormatException($"{id}: says nothing to match");
+        // A rule of only "not"/"none" would match nearly every screen; those belong inside a group
+        if (!PositiveClauses.Any(c => item.TryGetProperty(c, out _)))
+            throw new FormatException($"{id}: needs contains, regex, line_regex, all or any");
         return new ScreenRule
         {
             Id = id,
@@ -421,7 +434,7 @@ public abstract class ScreenCondition
         if (obj.TryGetProperty("none", out var none) && Items(none, region, id) is { Count: > 0 } noneItems) parts.Add(new Not(new AnyOf(noneItems)));
         if (obj.TryGetProperty("not", out var not)) parts.Add(new Not(Item(not, region, id)));
 
-        // Only "none"/"not": matches everything else. Allowed inside a group, not as a whole rule
+        // Only "none"/"not": matches everything else. Allowed inside a group; ParseRule refuses it as a whole rule
         return parts.Count switch
         {
             0 => null,

@@ -44,8 +44,9 @@ match.
 - `skip_state_update: true` (instead of `state`): the screen shows something that says nothing about the state, such as
   a transcript viewer or a picker. The node keeps the state it had.
 
-A rule that can't be understood (an unknown field, a bad regex, an unknown region) is skipped; the rest of the file
-still loads.
+A rule that can't be understood (an unknown field, a bad regex, an unknown region) is skipped, and so is a rule with
+only `not` / `none` (it would match nearly every screen); the rest of the file still loads. With `KOVAN_STATUS_LOG`,
+every skipped file and rule is logged with the reason. Field names are case sensitive.
 
 ## Matching
 
@@ -79,7 +80,7 @@ Phrases ignore case, line breaks and repeated spaces, so a phrase wrapped across
 | --- | --- |
 | `bottom_non_empty_lines` | The last `lines` non-empty lines (16 by default). The default. |
 | `whole_recent` | Every non-empty line on the screen. |
-| `osc_title` | The window title the program set. Claude Code shows a spinner there while it works and `✳` when idle. |
+| `osc_title` | The window title the program set, if it set one in the last 30 s (a killed program's last title doesn't linger). Claude Code shows a spinner there while it works and `✳` when idle. |
 | `after_last_horizontal_rule` | The lines under the last `────` line: an agent's footer below its prompt box. |
 | `prompt_box_body` | The lines between the last two `────` lines: what's typed in the prompt box. |
 | `last_non_empty_above_prompt_box` | The last non-empty line above the prompt box: often a status line. |

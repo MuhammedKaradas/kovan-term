@@ -56,6 +56,8 @@ public sealed class TerminalCanvasController
         public long LastOutput, LastScreenRead;
         /// <summary>The window title the program last set (OSC 0/2); <c>null</c> = none yet. Written from the reader thread.</summary>
         public volatile string? Title;
+        /// <summary>When <see cref="Title"/> was last set (<see cref="Environment.TickCount64"/>).</summary>
+        public long TitleAt;
     }
 
     private readonly NodifyEditor _editor;
@@ -114,6 +116,11 @@ public sealed class TerminalCanvasController
     private const long BusyScreenReadMs = 3000;
     /// <summary>Even after output settles, no terminal is read more often than this: a prompt shows within 1.5 s.</summary>
     private const long MinScreenReadMs = 1500;
+    /// <summary>
+    /// A title not set again for this long is ignored: a program killed mid-turn leaves its last ("working") title
+    /// behind, and a shell that doesn't set one never replaces it.
+    /// </summary>
+    private const long TitleMaxAgeMs = 30_000;
 
     private void ReadChangedScreens()
     {
@@ -132,7 +139,8 @@ public sealed class TerminalCanvasController
             Task.Run(() => _screenReader.Read(hwnd)).ContinueWith(t =>
             {
                 entry.ScreenReading = false;
-                if (t.Result is { } text && _byNode.ContainsKey(node)) ScreenRead?.Invoke(node, text, entry.Title);
+                var title = Environment.TickCount64 - Interlocked.Read(ref entry.TitleAt) <= TitleMaxAgeMs ? entry.Title : null;
+                if (t.Result is { } text && _byNode.ContainsKey(node)) ScreenRead?.Invoke(node, text, title);
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
     }
@@ -171,7 +179,11 @@ public sealed class TerminalCanvasController
             if (LocalUrls.FindLast(data) is { } url)
                 host.Dispatcher.BeginInvoke(() => LocalUrlPrinted?.Invoke(node, url));
             // Reader thread: only a vectorized search per chunk unless a status report is in it
-            if (titles.Feed(data) is { } title) entry.Title = title;
+            if (titles.Feed(data) is { } title)
+            {
+                entry.Title = title;
+                Interlocked.Exchange(ref entry.TitleAt, Environment.TickCount64);
+            }
             var reports = status.Feed(data);
             if (reports.Count > 0)
                 host.Dispatcher.BeginInvoke(() => ProgramStatusReported?.Invoke(node, reports));

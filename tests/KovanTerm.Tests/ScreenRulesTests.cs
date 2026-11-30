@@ -192,7 +192,7 @@ public sealed class ScreenRulesTests : IDisposable
               { "id": "good", "agent": "a", "state": "idle", "any": ["x"] }
             ] }
             """);
-        Assert.Equal(["only-not", "good"], rules.Select(r => r.Id));
+        Assert.Equal(["good"], rules.Select(r => r.Id));
     }
 
     [Fact]
@@ -293,6 +293,9 @@ public sealed class ScreenRulesTests : IDisposable
             { "version": 3, "rules": [ { "id": "amp-idle", "agent": "amp", "state": "idle", "any": ["type a message"] } ] }
             """);
         File.WriteAllText(Path.Combine(_packFolder, "broken.json"), "{ not json");
+        File.WriteAllText(Path.Combine(_packFolder, "typo.json"), """
+            { "pack": "typo", "rules": [ { "id": "t", "agent": "amp", "state": "idle", "Any": ["x"] } ] }
+            """);
 
         var rules = ScreenRules.Load("does-not-exist.json", _packFolder);
         // The newer built-in pack replaced the whole built-in one
@@ -302,7 +305,11 @@ public sealed class ScreenRulesTests : IDisposable
         Assert.False(rules.HasRulesFor("aider"));
         Assert.False(rules.HasRulesFor("codex"));
         Assert.Equal("amp-idle", rules.Match("amp", "Type a message")?.Id); // a pack is named after its file by default
-        Assert.Equal(["kovan v999 (kovan.json)", "extra v3 (extra.json)"], rules.Sources);
+        Assert.Equal(["kovan v999 (kovan.json)", "extra v3 (extra.json)", "typo v0 (typo.json)"], rules.Sources);
+        // Skipped files and rules are reported, not silently dropped
+        Assert.Contains(rules.Warnings, w => w.StartsWith("couldn't read broken.json", StringComparison.Ordinal));
+        Assert.Contains(rules.Warnings, w => w.StartsWith("future.json needs a newer Kovan", StringComparison.Ordinal));
+        Assert.Contains(rules.Warnings, w => w.Contains("typo.json: rule skipped: t: unknown field \"Any\"", StringComparison.Ordinal));
 
         File.WriteAllText(_userFile, """{ "rules": [ { "id": "claude-working", "agent": "claude", "state": "working", "any": ["mine"] } ] }""");
         var withUser = ScreenRules.Load(_userFile, _packFolder);
