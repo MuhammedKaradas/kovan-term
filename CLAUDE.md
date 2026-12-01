@@ -26,20 +26,29 @@ dotnet test                         # unit tests (tests/KovanTerm.Tests)
 
 ### When running the app
 
-- `KOVAN_DATA_DIR=<folder>`: separate folder for the workspace and profiles. **Always set it when
-  testing so the user's `%APPDATA%\KovanTerm` data is never touched.**
+Follow the skills in `.agents/skills/` (the scripts they call are in `tools/`, documented in `CONTRIBUTING.md`):
+`throwaway-repro` for starting/driving the app and reproducing bugs, `perf-check` for before/after measurements,
+`pre-release-audit` before a release. The non-negotiables, in short:
+
+- **Always** set `KOVAN_DATA_DIR` to a folder under `%TEMP%`; never touch the user's `%APPDATA%\KovanTerm`.
+- **No real mouse/keyboard input** (SetCursorPos, mouse_event, SendInput): only UI Automation patterns and window
+  messages.
+- Close the app with `CloseMainWindow`, never `Stop-Process`, and only our own process (the user may have theirs
+  open).
+- Never commit a `TEMP_*` test hook (`git grep -n TEMP_ -- src` must be empty).
+- Measure before and after any change that can affect smoothness or memory; put the table in the PR.
+
+Environment variables:
+
+- `KOVAN_DATA_DIR=<folder>`: separate folder for the workspace and profiles.
 - `KOVAN_PERF_SELFTEST=<log file>`: 8 s after startup, zooms/pans programmatically, writes frame times
-  and snapshot-mode timings to the file, then closes the window. Run it before and after every change
-  that can affect smoothness and put the results in the PR. Needs no mouse input.
+  and snapshot-mode timings to the file, then closes the window (`tools/perf.ps1` sets it up).
 - `KOVAN_STATUS_LOG=<log file>`: appends every agent status event (hooks, OSC 7501 reports, Allow/Deny)
   and the resulting node status. Use it to debug agent integrations. Dictation adds a line per use
   (audio length, time taken, memory, text).
 - `KOVAN_DICTATION_WAV=<wav file>`: dictation "records" this file instead of the microphone (16-bit PCM,
   any rate). Windows' voices can make one (`Windows.Media.SpeechSynthesis`; Turkish needs the tr-TR voice).
 - `<data dir>\crash.log`: unhandled exceptions are appended here before the app goes down.
-- Don't send **real mouse/keyboard input** on the user's machine (SetCursorPos, mouse_event,
-  SendInput): it goes to whatever window is in front. Only use UI Automation patterns (Invoke,
-  SelectionItem) and window messages (`CloseMainWindow`).
 - A test workspace node with a `profileId` gets its command rebuilt from the profile on startup; leave
   `profileId` out when a test needs a custom command line.
 
