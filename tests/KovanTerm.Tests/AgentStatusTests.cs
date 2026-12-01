@@ -104,7 +104,7 @@ public sealed class AgentStatusTests
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, denied.StatusCode);
 
         var request = new HttpRequestMessage(HttpMethod.Post, server.UrlFor(nodeId)) { Content = body };
-        request.Headers.Add(AgentHookServer.TokenHeader, server.Token);
+        request.Headers.Add(AgentHookServer.TokenHeader, server.TokenFor(nodeId));
         var ok = await http.SendAsync(request);
         Assert.Equal(System.Net.HttpStatusCode.OK, ok.StatusCode);
 
