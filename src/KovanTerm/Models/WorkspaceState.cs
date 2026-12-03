@@ -69,6 +69,9 @@ public sealed record NodeState
     /// start; the agent reports it again while it runs.
     /// </summary>
     public Services.ReportedResume? ReportedResume { get; init; }
+    /// <summary>The agent that opened this terminal through the mesh (<c>node_spawn</c>), and its name then.</summary>
+    public Guid? OpenedBy { get; init; }
+    public string? OpenedByName { get; init; }
     public double X { get; init; }
     public double Y { get; init; }
     public double Width { get; init; }

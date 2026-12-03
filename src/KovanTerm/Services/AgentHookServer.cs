@@ -11,7 +11,8 @@ namespace KovanTerm.Services;
 
 /// <summary>
 /// Receives Claude Code's HTTP hooks: a minimal HTTP server on 127.0.0.1 with a random port. Each request is
-/// <c>POST /hook/&lt;node id&gt;</c> with the hook's JSON input and the per-run token in <see cref="TokenHeader"/>.
+/// <c>POST /hook/&lt;node id&gt;</c> with the hook's JSON input and that node's token (<see cref="TokenFor"/>) in
+/// <see cref="TokenHeader"/>.
 /// It never answers with a decision, so the agent behaves exactly as without Kovan.
 /// A plain socket instead of HttpListener: HttpListener needs a URL reservation (admin) on Windows.
 /// </summary>
@@ -62,7 +63,10 @@ public sealed class AgentHookServer : IDisposable
     public Func<AgentReport, AgentReportOutcome>? ReportHandler { get; set; }
 
     /// <summary>Handles an MCP request body for a node (thread-pool thread); <c>null</c> = no body (a notification).</summary>
-    public Func<Guid, string, string?>? McpHandler { get; set; }
+    public Func<Guid, string, CancellationToken, Task<string?>>? McpHandler { get; set; }
+
+    /// <summary>The longest an MCP call may take: the longest mesh wait, plus a margin.</summary>
+    public static readonly TimeSpan McpTimeout = Mesh.MeshServer.MaxWait + TimeSpan.FromSeconds(15);
 
     public AgentHookServer()
     {
@@ -97,22 +101,72 @@ public sealed class AgentHookServer : IDisposable
             {
                 null => BadRequestResponse,
                 // MCP: the token is in the URL, since not every agent can send custom headers to an MCP server
+                // Each node has its own token, so a node can't speak for another one by putting its id in the path
                 { } r when ParseMcpPath(r.Path) is var (mcpNode, mcpToken) =>
-                    !TokenMatches(mcpToken) ? ForbiddenResponse
+                    !TokenMatches(mcpToken, TokenFor(mcpNode)) ? ForbiddenResponse
                     : r.Method != "POST" ? MethodNotAllowedResponse
-                    : McpHandler?.Invoke(mcpNode, Encoding.UTF8.GetString(r.Body)) is { } json ? JsonResponse(json)
+                    : await HandleMcp(mcpNode, r.Body, stream) is { } json ? JsonResponse(json)
                     : AcceptedResponse,
-                { } r when !TokenMatches(r.Token) => ForbiddenResponse,
-                { Method: "POST", Path: OutsidePath } r when ParseEvent(r.Body) is { } e => RaiseOutside(e),
-                { Method: "POST", Path: ReportPath } r => Report(r.Body),
-                { Method: "POST" } r when ParsePath(r.Path) is { } nodeId && ParseEvent(r.Body) is { } e => Raise(nodeId, e),
+                { Path: OutsidePath } r =>
+                    !TokenMatches(r.Token, Token) ? ForbiddenResponse
+                    : r.Method == "POST" && ParseEvent(r.Body) is { } e ? RaiseOutside(e)
+                    : BadRequestResponse,
+                // Reports carry the run token from the endpoint file; the node is found from the reporting process
+                { Path: ReportPath } r =>
+                    !TokenMatches(r.Token, Token) ? ForbiddenResponse
+                    : r.Method == "POST" ? Report(r.Body)
+                    : BadRequestResponse,
+                { } r when ParsePath(r.Path) is { } nodeId =>
+                    !TokenMatches(r.Token, TokenFor(nodeId)) ? ForbiddenResponse
+                    : r.Method == "POST" && ParseEvent(r.Body) is { } e ? Raise(nodeId, e)
+                    : BadRequestResponse,
+                { } r when !TokenMatches(r.Token, Token) => ForbiddenResponse,
                 _ => BadRequestResponse,
             };
-            await stream.WriteAsync(response, timeout.Token);
+            // A long MCP call (a wait) used up the read timeout: the answer gets its own
+            using var write = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+            write.CancelAfter(RequestTimeout);
+            await stream.WriteAsync(response, write.Token);
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or SocketException or ObjectDisposedException)
         {
             Debug.WriteLine($"Hook request failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// An MCP call may wait (the mesh's <c>node_wait_output</c>, <c>agent_wait</c>) far longer than a hook request:
+    /// it gets <see cref="McpTimeout"/>, and holds no thread while it waits.
+    /// </summary>
+    private async Task<string?> HandleMcp(Guid node, byte[] body, Stream stream)
+    {
+        if (McpHandler == null) return null;
+        using var call = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+        call.CancelAfter(McpTimeout);
+        // The client sends nothing after its request: the stream ending means it gave up (the agent was interrupted),
+        // and a wait it started stops instead of running to its timeout
+        using var watch = new CancellationTokenSource();
+        _ = WatchDisconnect(stream, call, watch.Token);
+        try
+        {
+            return await McpHandler(node, Encoding.UTF8.GetString(body), call.Token);
+        }
+        finally
+        {
+            watch.Cancel();
+        }
+    }
+
+    private static async Task WatchDisconnect(Stream stream, CancellationTokenSource call, CancellationToken stop)
+    {
+        try
+        {
+            var buffer = new byte[1];
+            if (await stream.ReadAsync(buffer, stop) == 0) call.Cancel();
+        }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException or SocketException)
+        {
+            // The call ended first, or the connection broke (its answer will fail to send anyway)
         }
     }
 
@@ -143,7 +197,14 @@ public sealed class AgentHookServer : IDisposable
         return [.. head, .. body];
     }
 
-    public string McpUrlFor(Guid nodeId) => $"http://127.0.0.1:{Port}/mcp/{nodeId:D}/{Token}";
+    public string McpUrlFor(Guid nodeId) => $"http://127.0.0.1:{Port}/mcp/{nodeId:D}/{TokenFor(nodeId)}";
+
+    /// <summary>
+    /// A node's own secret for its hooks and its MCP URL: HMAC-SHA256 of its id, keyed with this run's
+    /// <see cref="Token"/>. Knowing another node's id isn't enough to act as it.
+    /// </summary>
+    public string TokenFor(Guid nodeId) =>
+        Convert.ToHexString(HMACSHA256.HashData(Encoding.ASCII.GetBytes(Token), Encoding.ASCII.GetBytes(nodeId.ToString("D"))));
 
     /// <summary>Node and token from <c>/mcp/&lt;guid&gt;/&lt;token&gt;</c>; <c>null</c> for anything else.</summary>
     public static (Guid Node, string Token)? ParseMcpPath(string path)
@@ -153,8 +214,8 @@ public sealed class AgentHookServer : IDisposable
         return parts.Length == 2 && Guid.TryParse(parts[0], out var id) ? (id, parts[1]) : null;
     }
 
-    private bool TokenMatches(string? token) =>
-        token != null && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(token), Encoding.ASCII.GetBytes(Token));
+    private static bool TokenMatches(string? token, string expected) =>
+        token != null && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(token), Encoding.ASCII.GetBytes(expected));
 
     private sealed record Request(string Method, string Path, string? Token, byte[] Body);
 

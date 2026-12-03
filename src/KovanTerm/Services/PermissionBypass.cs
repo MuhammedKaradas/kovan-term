@@ -29,6 +29,22 @@ public static class PermissionBypass
         commandLine != null && (commandLine.Contains("bypassPermissions", StringComparison.OrdinalIgnoreCase)
                                 || commandLine.Contains("--dangerously-skip-permissions", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Flags with which an agent CLI runs commands without asking: Claude Code's, Codex's, and the "yolo" modes of Gemini
+    /// CLI, Qwen Code and others. Used to keep an agent from opening a helper that asks less than it does.
+    /// </summary>
+    private static readonly string[] SkipFlags =
+    [
+        "bypassPermissions", "--dangerously-skip-permissions", "--dangerously-bypass-approvals-and-sandbox", "--full-auto",
+        "--yolo", "--approval-mode yolo", "--approval-mode=yolo", "--ask-for-approval never", "-a never",
+    ];
+
+    /// <summary>Does this command line (or profile's arguments) run an agent without permission prompts?</summary>
+    public static bool SkipsPrompts(string? commandLine) =>
+        commandLine != null
+        && (SkipFlags.Any(f => commandLine.Contains(f, StringComparison.OrdinalIgnoreCase))
+            || commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("-y", StringComparer.Ordinal));
+
     /// <summary>The list with <paramref name="folder"/> added or taken out.</summary>
     public static List<string> With(IEnumerable<string> folders, string folder, bool on)
     {

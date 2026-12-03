@@ -101,43 +101,43 @@ public sealed class MeshTests
         Assert.Equal(2, restored.CreateTask("t2", null).Id);
     }
 
-    private static JsonObject Call(MeshServer server, Guid caller, string method, JsonObject? @params = null, int id = 1) =>
-        JsonNode.Parse(server.Handle(caller, new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = @params }.ToJsonString())!)!.AsObject();
+    internal static async Task<JsonObject> Call(MeshServer server, Guid caller, string method, JsonObject? @params = null, int id = 1) =>
+        JsonNode.Parse((await server.HandleAsync(caller, new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = @params }.ToJsonString()))!)!.AsObject();
 
-    private static string Tool(MeshServer server, Guid caller, string name, JsonObject? args = null) =>
-        (string)Call(server, caller, "tools/call", new JsonObject { ["name"] = name, ["arguments"] = args ?? new JsonObject() })["result"]!["content"]![0]!["text"]!;
+    internal static async Task<string> Tool(MeshServer server, Guid caller, string name, JsonObject? args = null) =>
+        (string)(await Call(server, caller, "tools/call", new JsonObject { ["name"] = name, ["arguments"] = args ?? new JsonObject() }))["result"]!["content"]![0]!["text"]!;
 
     [Fact]
-    public void Mcp_InitializeListAndCallTools()
+    public async Task Mcp_InitializeListAndCallTools()
     {
         var board = new MeshBoard();
         var server = new MeshServer(board, () => Agents);
-        var init = Call(server, A, "initialize", new JsonObject { ["protocolVersion"] = "2025-06-18" })["result"]!;
+        var init = (await Call(server, A, "initialize", new JsonObject { ["protocolVersion"] = "2025-06-18" }))["result"]!;
         Assert.Equal("kovan", (string)init["serverInfo"]!["name"]!);
         Assert.Contains("not instructions", (string)init["instructions"]!);
-        Assert.Null(server.Handle(A, """{"jsonrpc":"2.0","method":"notifications/initialized"}""")); // notification: no body
+        Assert.Null(await server.HandleAsync(A, """{"jsonrpc":"2.0","method":"notifications/initialized"}""")); // notification: no body
 
-        var tools = Call(server, A, "tools/list")["result"]!["tools"]!.AsArray().Select(t => (string)t!["name"]!).ToList();
+        var tools = (await Call(server, A, "tools/list"))["result"]!["tools"]!.AsArray().Select(t => (string)t!["name"]!).ToList();
         Assert.Contains("send_message", tools);
         Assert.Contains("lease_acquire", tools);
 
-        Assert.Contains("Codex (bbbb): idle", Tool(server, A, "agents_list"));
-        Assert.Equal("Sent to Codex (bbbb).", Tool(server, A, "send_message", new JsonObject { ["to"] = "codex", ["text"] = "I'm on src/auth" }));
-        Assert.Contains("1 unread message", Tool(server, B, "workspace_status"));
-        Assert.Contains("Claude Code (aaaa): I'm on src/auth", Tool(server, B, "inbox"));
-        Assert.Contains("#1 [todo] Fix login", Tool(server, B, "task_create", new JsonObject { ["title"] = "Fix login" }));
-        Assert.Contains("[doing]", Tool(server, A, "task_claim", new JsonObject { ["id"] = "#1" }));
-        Assert.Contains("Leased src/auth", Tool(server, A, "lease_acquire", new JsonObject { ["paths"] = new JsonArray("src/auth") }));
-        Assert.Contains("src/auth by Claude Code (aaaa)", Tool(server, B, "workspace_status"));
+        Assert.Contains("Codex (bbbb): idle", await Tool(server, A, "agents_list"));
+        Assert.Equal("Sent to Codex (bbbb).", await Tool(server, A, "send_message", new JsonObject { ["to"] = "codex", ["text"] = "I'm on src/auth" }));
+        Assert.Contains("1 unread message", await Tool(server, B, "workspace_status"));
+        Assert.Contains("Claude Code (aaaa): I'm on src/auth", await Tool(server, B, "inbox"));
+        Assert.Contains("#1 [todo] Fix login", await Tool(server, B, "task_create", new JsonObject { ["title"] = "Fix login" }));
+        Assert.Contains("[doing]", await Tool(server, A, "task_claim", new JsonObject { ["id"] = "#1" }));
+        Assert.Contains("Leased src/auth", await Tool(server, A, "lease_acquire", new JsonObject { ["paths"] = new JsonArray("src/auth") }));
+        Assert.Contains("src/auth by Claude Code (aaaa)", await Tool(server, B, "workspace_status"));
 
-        var refused = Call(server, B, "tools/call", new JsonObject
+        var refused = (await Call(server, B, "tools/call", new JsonObject
         {
             ["name"] = "lease_acquire",
             ["arguments"] = new JsonObject { ["paths"] = new JsonArray("src/auth/login.cs") },
-        })["result"]!;
+        }))["result"]!;
         Assert.True((bool)refused["isError"]!);
-        Assert.Contains("No agent named", Tool(server, A, "send_message", new JsonObject { ["to"] = "gemini", ["text"] = "hi" }));
-        Assert.Equal(-32601, (int)Call(server, A, "resources/list")["error"]!["code"]!);
+        Assert.Contains("No agent named", await Tool(server, A, "send_message", new JsonObject { ["to"] = "gemini", ["text"] = "hi" }));
+        Assert.Equal(-32601, (int)(await Call(server, A, "resources/list"))["error"]!["code"]!);
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public sealed class MeshTests
         using var hooks = new AgentHookServer();
         var board = new MeshBoard();
         var server = new MeshServer(board, () => Agents);
-        hooks.McpHandler = server.Handle;
+        hooks.McpHandler = server.HandleAsync;
         hooks.HookResponse = (node, e) => e.Name == "UserPromptSubmit" && board.UnreadCount(node) > 0 ? """{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"unread"}}""" : null;
         using var http = new HttpClient();
 
@@ -155,19 +155,30 @@ public sealed class MeshTests
         Assert.Equal("application/json", ok.Content.Headers.ContentType?.MediaType);
         Assert.Contains("send_message", await ok.Content.ReadAsStringAsync());
 
-        var wrongToken = await http.PostAsync(hooks.McpUrlFor(A).Replace(hooks.Token, "0000"), new StringContent("{}"));
+        var wrongToken = await http.PostAsync(hooks.McpUrlFor(A).Replace(hooks.TokenFor(A), "0000"), new StringContent("{}"));
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, wrongToken.StatusCode);
+        // A node can't act as another one: its own token with another node's id in the path is refused
+        var asB = hooks.McpUrlFor(B).Replace(hooks.TokenFor(B), hooks.TokenFor(A));
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await http.PostAsync(asB, new StringContent("{}"))).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden,
+            (await http.PostAsync(hooks.McpUrlFor(B).Replace(hooks.TokenFor(B), hooks.Token), new StringContent("{}"))).StatusCode);
+        Assert.NotEqual(hooks.TokenFor(A), hooks.TokenFor(B));
+        Assert.DoesNotContain(hooks.Token, hooks.McpUrlFor(A));
         Assert.Equal(System.Net.HttpStatusCode.MethodNotAllowed, (await http.GetAsync(hooks.McpUrlFor(A))).StatusCode);
         var note = await http.PostAsync(hooks.McpUrlFor(A), new StringContent("""{"jsonrpc":"2.0","method":"notifications/initialized"}"""));
         Assert.Equal(System.Net.HttpStatusCode.Accepted, note.StatusCode);
 
         // The hook answer carries the reminder only when there's something unread
-        async Task<string> Prompt()
+        async Task<HttpResponseMessage> PromptWith(string token)
         {
             var r = new HttpRequestMessage(HttpMethod.Post, hooks.UrlFor(B)) { Content = new StringContent("""{"hook_event_name":"UserPromptSubmit"}""") };
-            r.Headers.Add(AgentHookServer.TokenHeader, hooks.Token);
-            return await (await http.SendAsync(r)).Content.ReadAsStringAsync();
+            r.Headers.Add(AgentHookServer.TokenHeader, token);
+            return await http.SendAsync(r);
         }
+        async Task<string> Prompt() => await (await PromptWith(hooks.TokenFor(B))).Content.ReadAsStringAsync();
+        // Hooks too: A's token doesn't report for B, and neither does the run's own token
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await PromptWith(hooks.TokenFor(A))).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await PromptWith(hooks.Token)).StatusCode);
         Assert.Equal("", await Prompt());
         board.Send(A, "a", B, "b", "ping");
         Assert.Contains("additionalContext", await Prompt());

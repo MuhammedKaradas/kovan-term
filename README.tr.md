@@ -28,6 +28,7 @@ Terminal'in GPU hızlandırmalı terminal bileşeniyle, düşük kaynak tüketim
 - Profiller: PowerShell, cmd, Claude Code (DeepSeek ya da yerel Ollama ile de), Codex, Antigravity, Cursor CLI, OpenCode, Qwen Code, Gemini CLI + kendi profillerin ([docs/profiles.md](docs/profiles.md))
 - Çalışma dizini seçimi, tuvalde sağ tıkla "Burada yeni terminal"
 - Tek bir istemi birden çok ajana aynı anda gönder; ör. aynı görevde Claude Code, Codex ve Antigravity'yi karşılaştır
+- Ajanlar odağını almadan yanlarında yardımcı bir terminal açabilir (geliştirme sunucusu, test), diğer terminalleri okuyabilir ve bir çıktıyı ya da başka bir ajanı bekleyebilir ([docs/agent-node-tools.md](docs/agent-node-tools.md))
 - Başka bir uygulamadayken bir ajan seni beklediğinde ya da işini bitirdiğinde Windows bildirimi; tıklayınca ona gider
 - İstersen başka yerde (VS Code, Windows Terminal) başlattığın Claude Code oturumları da Ajanlar panelinde; biri seni beklediğinde bildirim ([docs/outside-sessions.md](docs/outside-sessions.md))
 - Dosyaları ya da ekran görüntülerini terminale sürükle, yolları ajana yazılsın
@@ -121,7 +122,7 @@ Kod Kovan Term'in kendisinin (C#/WPF), ama bunlardan birçoğunun nasıl çalı�
 Kendi yolundan gittiği yerler:
 - notlar, gruplar, web önizlemeleri ve çalışma alanları olan sonsuz bir tuval;
 - dikte ve sesli komutlar;
-- mesajlar, görev panosu ve dosya kilitleriyle bir ajan ağı;
+- mesajlar, görev panosu ve dosya kilitleriyle, ajanların terminal açıp okuyabildiği ve bekleyebildiği bir ajan ağı;
 - WSL içindeki ajanlar;
 - tek istemi birden çok ajana göndermek.
 

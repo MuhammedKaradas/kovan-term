@@ -29,6 +29,7 @@ about 3.5× less than an xterm.js-in-WebView2 equivalent
 - WSL: a shell, Claude Code, Codex and Antigravity for each installed distro, started in a Linux directory
 - Pick a working directory; right-click the canvas for "New terminal here"
 - Send one prompt to several agents at once, e.g. to compare Claude Code, Codex and Antigravity on the same task
+- Agents can open a helper terminal next to them (a dev server, a test run) without taking your focus, read other terminals and wait for output or for another agent ([docs/agent-node-tools.md](docs/agent-node-tools.md))
 - Windows notifications when an agent needs you or finishes while you're in another app; click to go to it
 - Optionally, Claude Code sessions you started elsewhere (VS Code, Windows Terminal) in the Agents panel, with a notification when one needs you ([docs/outside-sessions.md](docs/outside-sessions.md))
 - Drop files or screenshots on a terminal to give their paths to the agent
@@ -121,7 +122,7 @@ The code is Kovan Term's own (C#/WPF), but how several of these work was learned
 Where it goes its own way:
 - an infinite canvas with notes, groups, web previews and workspaces;
 - dictation and voice commands;
-- an agent mesh with messages, a task board and file leases;
+- an agent mesh with messages, a task board and file leases, where agents can also open, read and wait on terminals;
 - agents inside WSL;
 - one prompt sent to several agents.
 

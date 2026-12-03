@@ -52,6 +52,15 @@ public sealed class WslAgentTests
     }
 
     [Fact]
+    public void WslBridge_OutlastsTheLongestWait_AndAnswersWhenKovanDoesnt()
+    {
+        var bridge = ClaudeHooks.WslMcpBridge(Endpoint, Curl);
+        Assert.True(ClaudeHooks.BridgeTimeoutSeconds > AgentHookServer.McpTimeout.TotalSeconds);
+        Assert.Contains($"-m {ClaudeHooks.BridgeTimeoutSeconds} ", bridge);
+        Assert.Contains("\"error\":{\"code\":-32603", bridge);
+    }
+
+    [Fact]
     public void WslCodex_ReachesTheMeshThroughTheBridgeScript_WithoutDoubleQuotes()
     {
         var args = ClaudeHooks.CodexWslMcpArguments("/mnt/f/data dir/hooks/n.wsl.mcp.sh");

@@ -210,6 +210,7 @@ public partial class MainWindow
     {
         var settings = new SettingsViewModel(new Services.SettingsStore(), theme => _vm.Theme = theme, _vm.SetOutsideSessions);
         settings.Saved += UpdateStatusLight;
+        settings.Saved += _vm.RefreshMeshPolicy;
         settings.Saved += ApplyTerminalSchemes;
         return settings;
     });
