@@ -105,6 +105,19 @@ public sealed class TerminalCanvasController
     /// <summary>Which nodes' screens to read (those whose agent has screen rules); none if not set.</summary>
     public Func<object, bool>? WatchScreen { get; set; }
 
+    /// <summary>
+    /// Where a terminal's output is kept for the agent mesh (<see cref="Services.Mesh.NodeOutput"/>); asked once, when
+    /// the terminal registers. <c>null</c>: not kept.
+    /// </summary>
+    public Func<object, Services.Mesh.NodeOutput?>? OutputFor { get; set; }
+
+    /// <summary>The node's visible screen as text, read off the UI thread; <c>null</c> if it can't be read.</summary>
+    public async Task<string?> ReadScreenAsync(object node)
+    {
+        if (WindowOf(node) is not { } hwnd) return null;
+        return await Task.Run(() => _screenReader.Read(hwnd));
+    }
+
     /// <summary>A watched terminal's visible text and window title, read after its output changed.</summary>
     public event Action<object, string, string?>? ScreenRead;
 
@@ -171,8 +184,10 @@ public sealed class TerminalCanvasController
         // The snapshot goes stale as output arrives; it must also be retaken when the size changes (resize, font size)
         var status = new ProgramStatusParser();
         var titles = new TerminalTitleParser();
+        var output = OutputFor?.Invoke(node);
         term.Output += data =>
         {
+            output?.Append(data);
             entry.Dirty = true;
             entry.ScreenChanged = true;
             entry.LastOutput = Environment.TickCount64;

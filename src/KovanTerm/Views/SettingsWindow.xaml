@@ -82,6 +82,21 @@
                 <TextBlock Style="{StaticResource Hint}"
                            Text="Claude Code runs commands and edits files without asking (--permission-mode bypassPermissions). To trust only some folders, tick &quot;Skip permission prompts&quot; in the New terminal dialog instead. Applies to agents started from now on."/>
 
+                <CheckBox Content="Let agents open and read terminals" IsChecked="{Binding MeshNodeTools}" Margin="0,8,0,0"
+                          AutomationProperties.Name="Let agents open and read terminals"/>
+                <TextBlock Style="{StaticResource Hint}"
+                           Text="Agents can open a terminal next to them (a dev server, a test run) without taking your focus, type into the ones they opened, read the output of those and of other agents in their project or group, wait for it, and close what they opened. Each agent has at most a few open; the header says which agent opened a terminal."/>
+                <CheckBox Content="Let agents read your own terminals" IsChecked="{Binding MeshReadAnyTerminal}"
+                          AutomationProperties.Name="Let agents read your terminals"
+                          IsEnabled="{Binding MeshNodeTools}"/>
+                <TextBlock Style="{StaticResource Hint}"
+                           Text="Shells you opened in the same project or group: their recent output and screen. Off by default, since a shell's scrollback can hold secrets."/>
+                <CheckBox Content="Let agents type into terminals they didn't open" IsChecked="{Binding MeshWriteToAnyNode}"
+                          AutomationProperties.Name="Let agents type into other terminals"
+                          IsEnabled="{Binding MeshNodeTools}"/>
+                <TextBlock Style="{StaticResource Hint}"
+                           Text="Also your own terminals and other agents in the same project or group. Off: they can only read them."/>
+
                 <CheckBox Content="Start agents when Kovan opens" IsChecked="{Binding StartAgentsOnOpen}"
                           AutomationProperties.Name="Start agents when Kovan opens"/>
                 <TextBlock Style="{StaticResource Hint}"

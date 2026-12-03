@@ -46,12 +46,15 @@
   <ItemGroup>
     <Resource Include="Resources\kovan-64.png" />
     <EmbeddedResource Include="Resources\screen-rules.json" LogicalName="KovanTerm.Resources.screen-rules.json" />
+    <!-- How agents use the mesh's node tools (#157): in the app for printing it, and next to KovanTerm.exe for reading it -->
+    <EmbeddedResource Include="Resources\kovan-skill.md" LogicalName="KovanTerm.Resources.kovan-skill.md" />
+    <None Update="Resources\kovan-skill.md" Link="kovan-skill.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="EasyWindowsTerminalControl" Version="1.0.38" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageReference Include="Nodify" Version="7.3.0" />
     <PackageReference Include="Whisper.net" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />

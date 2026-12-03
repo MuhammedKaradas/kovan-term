@@ -47,7 +47,7 @@ public sealed class ClaudeHooks
         try
         {
             Directory.CreateDirectory(_directory);
-            File.WriteAllText(path, BuildSettings(_server.UrlFor(nodeId), _server.Token));
+            File.WriteAllText(path, BuildSettings(_server.UrlFor(nodeId), _server.TokenFor(nodeId)));
             return $"--settings \"{path}\"";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -136,7 +136,7 @@ public sealed class ClaudeHooks
         try
         {
             Directory.CreateDirectory(_directory);
-            File.WriteAllText(EndpointPath(nodeId), $"{_server.UrlFor(nodeId)}\n{_server.Token}\n{_server.McpUrlFor(nodeId)}\n");
+            File.WriteAllText(EndpointPath(nodeId), $"{_server.UrlFor(nodeId)}\n{_server.TokenFor(nodeId)}\n{_server.McpUrlFor(nodeId)}\n");
             var endpoint = ToWslPath(EndpointPath(nodeId));
             File.WriteAllText(WslSettingsPath(nodeId), BuildWslSettings(endpoint, WslCurl));
             File.WriteAllText(WslMcpConfigPath(nodeId), BuildWslMcpConfig(endpoint, WslCurl));
@@ -161,7 +161,7 @@ public sealed class ClaudeHooks
         try
         {
             Directory.CreateDirectory(_directory);
-            File.WriteAllText(EndpointPath(nodeId), $"{_server.UrlFor(nodeId)}\n{_server.Token}\n{_server.McpUrlFor(nodeId)}\n");
+            File.WriteAllText(EndpointPath(nodeId), $"{_server.UrlFor(nodeId)}\n{_server.TokenFor(nodeId)}\n{_server.McpUrlFor(nodeId)}\n");
             // LF only: sh reads a CR as part of the command
             File.WriteAllText(WslMcpBridgePath(nodeId), WslMcpBridge(ToWslPath(EndpointPath(nodeId)), WslCurl) + "\n");
             return CodexWslMcpArguments(ToWslPath(WslMcpBridgePath(nodeId)));
@@ -220,11 +220,18 @@ public sealed class ClaudeHooks
     public static string WslMcpBridge(string endpointFile, string curl)
     {
         var f = WslLauncher.ShellQuote(endpointFile);
-        // A blank line isn't a message: posting it would only bring back a parse error
+        // A blank line isn't a message: posting it would only bring back a parse error. curl may take as long as the
+        // longest mesh wait; if it gets no answer (Kovan closed, the call timed out), a request (one with an id) gets a
+        // JSON-RPC error, or the agent would wait for it forever: the loop answers one line at a time.
         return "while IFS= read -r line; do [ -z \"$line\" ] && continue;"
-            + $" r=$(printf '%s' \"$line\" | {WslLauncher.ShellQuote(curl)} -s -m 60 -H 'Content-Type: application/json' --data-binary @- \"$(sed -n 3p {f})\");"
-            + " [ -n \"$r\" ] && printf '%s\\n' \"$r\"; done";
+            + $" r=$(printf '%s' \"$line\" | {WslLauncher.ShellQuote(curl)} -s -m {BridgeTimeoutSeconds} -H 'Content-Type: application/json' --data-binary @- \"$(sed -n 3p {f})\");"
+            + " if [ -n \"$r\" ]; then printf '%s\\n' \"$r\"; else"
+            + " id=$(printf '%s' \"$line\" | sed -n 's/.*\"id\"[[:space:]]*:[[:space:]]*\\(\"[^\"]*\"\\|-\\{0,1\\}[0-9][0-9]*\\).*/\\1/p');"
+            + " [ -n \"$id\" ] && printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"error\":{\"code\":-32603,\"message\":\"Kovan did not answer (it is closed, or the call took too long).\"}}\\n' \"$id\"; fi; done";
     }
+
+    /// <summary>How long the WSL bridge's curl waits for an answer: longer than any MCP call may take.</summary>
+    public static int BridgeTimeoutSeconds => (int)AgentHookServer.McpTimeout.TotalSeconds + 15;
 
     public static string BuildSettings(string url, string token)
     {

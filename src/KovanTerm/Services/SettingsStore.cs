@@ -24,17 +24,25 @@ public sealed class SettingsStore
     }
 
     /// <summary>The saved settings; defaults if the file is missing or can't be read (settings are never worth a crash).</summary>
-    public AppSettings Load()
+    public AppSettings Load() => TryLoad(out var settings) ? settings : new AppSettings();
+
+    /// <summary>
+    /// The saved settings (defaults if there's no file yet); <c>false</c> if the file exists but can't be read, for
+    /// callers that must fail closed rather than fall back to defaults.
+    /// </summary>
+    public bool TryLoad(out AppSettings settings)
     {
-        if (!File.Exists(FilePath)) return new AppSettings();
+        settings = new AppSettings();
+        if (!File.Exists(FilePath)) return true;
         try
         {
-            return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions) ?? new AppSettings();
+            settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions) ?? new AppSettings();
+            return true;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException)
+        catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException or UnauthorizedAccessException)
         {
             Debug.WriteLine($"Couldn't read settings, using defaults: {ex.Message}");
-            return new AppSettings();
+            return false;
         }
     }
 

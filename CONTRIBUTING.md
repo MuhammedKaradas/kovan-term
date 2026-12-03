@@ -29,6 +29,41 @@ testing (`KOVAN_PERF_SELFTEST`, `KOVAN_STATUS_LOG`…).
 Looking for something to do? Issues labeled `good first issue` are a start; for anything bigger, comment on the issue
 first so the approach can be agreed before the work.
 
+## Test scripts
+
+`tools/` has PowerShell scripts for testing the app without touching your own data or your mouse and keyboard. They
+start the `KovanTerm.exe` built from the checkout they're in (`dotnet build -c Release` first), give it a data folder
+under `%TEMP%` (they refuse `%APPDATA%\KovanTerm`), drive it only through UI Automation and close it with
+`CloseMainWindow`. When no `-ProcessId` is given, they act on the Kovan Term started from this checkout, never on
+another copy you have open. Run them from the repo root:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\perf.ps1 -Count 10 -Tag before
+```
+
+| Script | What it does |
+|---|---|
+| `KovanTest.psm1` | Shared helpers: `New-KovanDataDir`, `New-KovanWorkspace`, `New-KovanGridNodes`, `Start-Kovan`, `Stop-Kovan`, `Get-KovanProcess`, `Get-KovanExe` |
+| `perf.ps1 [-Count 10] [-Tag t]` | Workspace with N terminals + `KOVAN_PERF_SELFTEST`; prints frame times and snapshot-mode timings |
+| `memory.ps1 [-ProcessId] [-IncludeShells]` | Working set and private memory of the app and its child processes (shells left out by default) |
+| `load.ps1 [-Count 20] [-Output ping\|flood] [-Gpu]` | CPU (and GPU 3D) use while N terminals print output |
+| `viewport-check.ps1` | Regression check: opening a workspace with overflowing terminals must not move the view (`PASS`/`FAIL`) |
+| `shotwin.ps1 -Title t -Out file.png` | Screenshot of one of the app's windows (PrintWindow, works when covered) |
+| `uia-invoke.ps1 -Name n [-Index i] [-List]` | Presses a button through UI Automation, or lists the button names |
+| `new-terminal.ps1 -ProfileName p` | In an open "New terminal" dialog, picks a profile and presses Open |
+| `close-app.ps1` | Closes the app with `CloseMainWindow` and waits |
+| `tree.ps1` | The app's process tree; when it's not running, shells/agents left without a parent (leak check) |
+| `wins.ps1` / `childwins.ps1` | The app's top-level windows / the terminal HWNDs inside the main window and their visibility |
+| `linkcheck.py` | Broken relative links in the Markdown files (`python tools/linkcheck.py`) |
+
+The routines that use them are written as agent skills in [`.agents/skills/`](.agents/skills), plain Markdown that
+people can follow too:
+
+- [`throwaway-repro`](.agents/skills/throwaway-repro/SKILL.md): reproduce a bug safely, including the temporary
+  `TEMP_*` hook pattern.
+- [`perf-check`](.agents/skills/perf-check/SKILL.md): before/after measurements and the table for the PR.
+- [`pre-release-audit`](.agents/skills/pre-release-audit/SKILL.md): the checklist before tagging a release.
+
 ## Branches
 
 - `main` must always build and run.
@@ -116,7 +151,7 @@ Closes #5
 ## Pull requests
 
 - Fill in the PR template; for changes that affect smoothness, include before/after numbers from
-  `KOVAN_PERF_SELFTEST` (see [CLAUDE.md](CLAUDE.md)).
+  `KOVAN_PERF_SELFTEST` (see the [`perf-check`](.agents/skills/perf-check/SKILL.md) skill).
 - `dotnet build -c Release` must have no warnings and `dotnet test` must pass.
 - CI checks every PR: the build and tests, and a secret scan (gitleaks) over its commits. A token or key that was
   committed must be revoked, not just removed in a later commit.
@@ -125,6 +160,8 @@ Closes #5
   [decision record 0002](docs/decisions/0002-terminal-dependency-risk.md).
 
 ## Releasing
+
+Run the [`pre-release-audit`](.agents/skills/pre-release-audit/SKILL.md) checklist first.
 
 1. Update `<Version>` in `src/KovanTerm/KovanTerm.csproj` and merge it into `main`.
 2. Tag and push:

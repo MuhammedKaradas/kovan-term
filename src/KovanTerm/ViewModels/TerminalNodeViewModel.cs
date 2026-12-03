@@ -108,6 +108,14 @@ public partial class TerminalNodeViewModel : ObservableObject
     public bool IsWsl { get; init; }
     /// <summary>A WSL node whose program runs in a tmux session that keeps running after the terminal closes.</summary>
     public bool IsPersistent { get; init; }
+    /// <summary>
+    /// The agent that opened this terminal with the mesh's <c>node_spawn</c> (#157); <c>null</c> when the user did. That
+    /// agent may type into it and close it; the header shows who opened it.
+    /// </summary>
+    public Guid? OpenedBy { get; set; }
+    public string? OpenedByName { get; set; }
+    public bool IsOpenedByAgent => OpenedBy != null;
+    public string? OpenedByText => OpenedByName is { } name ? $"Opened by {name}" : OpenedBy != null ? "Opened by an agent" : null;
     /// <summary>Directory the process starts in on Windows; WSL nodes start in the user folder and change directory themselves.</summary>
     public string? ProcessDirectory => IsWsl ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : WorkingDirectory;
 
@@ -466,6 +474,8 @@ public partial class TerminalNodeViewModel : ObservableObject
         WorkingDirectory = WorkingDirectory,
         Wsl = IsWsl,
         Persistent = IsPersistent,
+        OpenedBy = OpenedBy,
+        OpenedByName = OpenedByName,
         X = Location.X,
         Y = Location.Y,
         Width = Width,
@@ -499,6 +509,8 @@ public partial class TerminalNodeViewModel : ObservableObject
         WorkingDirectory = s.WorkingDirectory,
         IsWsl = s.Wsl,
         IsPersistent = s.Persistent,
+        OpenedBy = s.OpenedBy,
+        OpenedByName = s.OpenedByName,
         StartError = startError,
         Location = new Point(s.X, s.Y),
         // Size may be 0 in old/incomplete saves

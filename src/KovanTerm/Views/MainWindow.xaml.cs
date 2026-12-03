@@ -48,6 +48,9 @@ public partial class MainWindow : FluentWindow
             foreach (TerminalNodeViewModel n in e.OldItems) _previews.Remove(n);
         };
         _canvas.ScreenRead += (node, text, title) => _vm.OnScreenRead((TerminalNodeViewModel)node, text, title);
+        // The agent mesh's node tools read terminals' output and screens
+        _canvas.OutputFor = node => _vm.OutputFor((TerminalNodeViewModel)node);
+        _vm.ReadScreen = node => _canvas.ReadScreenAsync(node);
         _vm.AttentionNeeded += _ => FlashIfInactive();
         InitNotifications();
 
