@@ -7,10 +7,17 @@ namespace KovanTerm.Tests;
 
 public sealed class ScreenRulesTests : IDisposable
 {
-    private static readonly ScreenRules Rules = ScreenRules.Load(userFile: "does-not-exist.json");
+    private static readonly ScreenRules Rules = ScreenRules.Load(userFile: "does-not-exist.json", packFolder: "does-not-exist");
     private readonly string _userFile = Path.Combine(Path.GetTempPath(), $"kovan-rules-{Guid.NewGuid():N}.json");
+    private readonly string _packFolder = Path.Combine(Path.GetTempPath(), $"kovan-packs-{Guid.NewGuid():N}");
 
-    public void Dispose() => File.Delete(_userFile);
+    public void Dispose()
+    {
+        File.Delete(_userFile);
+        if (Directory.Exists(_packFolder)) Directory.Delete(_packFolder, recursive: true);
+    }
+
+    private static ScreenRules RulesFrom(string json) => new(ScreenRules.Parse(json));
 
     private static string Fixture(string name) =>
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ScreenFixtures", name + ".screen"));
@@ -65,7 +72,7 @@ public sealed class ScreenRulesTests : IDisposable
               { "id": "aider-waiting", "agent": "aider", "state": "blocked", "kind": "question", "priority": 80, "any": ["(y)es/(n)o"] }
             ] }
             """);
-        var rules = ScreenRules.Load(_userFile);
+        var rules = ScreenRules.Load(_userFile, _packFolder);
         Assert.Null(rules.Match("claude", "esc to interrupt"));
         Assert.Equal("claude-working", rules.Match("claude", "Thinking hard…")?.Id);
         Assert.Equal("aider-waiting", rules.Match("aider", "Apply edit? (Y)es/(N)o")?.Id);
@@ -131,5 +138,215 @@ public sealed class ScreenRulesTests : IDisposable
         node.ApplyScreen(null);
         node.ApplyAgentEvent(new AgentEvent("UserPromptSubmit"));
         Assert.Equal(NodeStatus.Working, node.Status);
+    }
+
+    // ---- Engine v2 ----
+
+    [Fact]
+    public void BuiltInPack_IsVersioned()
+    {
+        Assert.Single(Rules.Sources);
+        Assert.Matches(@"^kovan v\d+ \(built in\)$", Rules.Sources[0]);
+        Assert.True(ScreenRules.EngineVersion >= 2);
+    }
+
+    [Fact]
+    public void Not_And_NestedGroups()
+    {
+        var rules = RulesFrom("""
+            { "rules": [ { "id": "r", "agent": "a", "state": "blocked", "priority": 1,
+              "all": ["proceed?", { "any": ["yes", { "contains": ["ok", "fine"] }] }],
+              "not": { "any": ["history", "transcript"] } } ] }
+            """);
+        Assert.Equal("r", rules.Match("a", "Proceed?\n1. Yes")?.Id);
+        Assert.Equal("r", rules.Match("a", "Proceed? it's fine, ok")?.Id);
+        Assert.Null(rules.Match("a", "Proceed? ok")); // "fine" missing from the contains list
+        Assert.Null(rules.Match("a", "Proceed? yes\nTranscript view"));
+    }
+
+    [Fact]
+    public void Regex_And_LineRegex()
+    {
+        var rules = RulesFrom("""
+            { "rules": [
+              { "id": "spinner", "agent": "a", "state": "working", "priority": 2, "line_regex": "^[\\u2801-\\u28FF] \\w+ing" },
+              { "id": "elapsed", "agent": "a", "state": "working", "priority": 1, "regex": "\\(\\d+s\\)\\n.*READY" }
+            ] }
+            """);
+        Assert.Equal("spinner", rules.Match("a", "output\n⠼ Thinking about it")?.Id);
+        Assert.Null(rules.Match("a", "text ⠼ Thinking")); // not at the line start
+        Assert.Equal("elapsed", rules.Match("a", "done (12s)\nall ready")?.Id); // regexes ignore case, span lines
+    }
+
+    [Fact]
+    public void BadRules_AreSkipped_NotTheWholeFile()
+    {
+        var rules = ScreenRules.Parse("""
+            { "rules": [
+              { "id": "bad-regex", "agent": "a", "state": "idle", "regex": "(" },
+              { "id": "typo", "agent": "a", "state": "idle", "anyy": ["x"] },
+              { "id": "bad-region", "agent": "a", "state": "idle", "region": "top", "any": ["x"] },
+              { "id": "bad-state", "agent": "a", "state": "sleeping", "any": ["x"] },
+              { "id": "empty", "agent": "a", "state": "idle" },
+              { "id": "only-not", "agent": "a", "state": "idle", "not": "x" },
+              { "id": "good", "agent": "a", "state": "idle", "any": ["x"] }
+            ] }
+            """);
+        Assert.Equal(["good"], rules.Select(r => r.Id));
+    }
+
+    [Fact]
+    public void Regions_CutTheScreen()
+    {
+        const string screen = """
+            ● Wrote 3 lines
+            ✽ Thinking… (4s)
+            ────────────────────
+            > esc to interrupt please
+            ────────────────────  ◐ manual mode on · esc to interrupt
+            """;
+        var view = new ScreenView(screen, "⠂ Fix the build");
+        Assert.Equal(["> esc to interrupt please"], view.Lines(new(ScreenRegionKind.PromptBoxBody, 16)));
+        // The bottom rule ran into the footer (a full-width row has no line break): it's split off again
+        Assert.Equal(["◐ manual mode on · esc to interrupt"], view.Lines(new(ScreenRegionKind.AfterLastHorizontalRule, 16)));
+        Assert.Equal(["✽ Thinking… (4s)"], view.Lines(new(ScreenRegionKind.LastNonEmptyAbovePromptBox, 16)));
+        Assert.Equal(["⠂ Fix the build"], view.Lines(new(ScreenRegionKind.OscTitle, 16)));
+        Assert.Equal(2, view.Lines(new(ScreenRegionKind.BottomNonEmptyLines, 2)).Length);
+        Assert.Equal(6, view.Lines(new(ScreenRegionKind.WholeRecent, 16)).Length);
+        Assert.Empty(new ScreenView("plain output", null).Lines(new(ScreenRegionKind.PromptBoxBody, 16)));
+        Assert.Empty(new ScreenView("plain output", null).Lines(new(ScreenRegionKind.OscTitle, 16)));
+    }
+
+    [Fact]
+    public void Regions_KeepTypedTextFromMatching()
+    {
+        var rules = RulesFrom("""
+            { "rules": [ { "id": "w", "agent": "a", "state": "working", "region": "after_last_horizontal_rule", "any": ["esc to interrupt"] } ] }
+            """);
+        Assert.Null(rules.Match("a", "────────────\n> esc to interrupt\n────────────\n  ? for shortcuts"));
+        Assert.Equal("w", rules.Match("a", "────────────\n>\n────────────\n  esc to interrupt")?.Id);
+        // "lines" narrows the default region
+        var bottom = RulesFrom("""{ "rules": [ { "id": "b", "agent": "a", "state": "idle", "lines": 1, "any": ["ready"] } ] }""");
+        Assert.Null(bottom.Match("a", "ready\nmore"));
+        Assert.Equal("b", bottom.Match("a", "more\nready")?.Id);
+    }
+
+    [Theory]
+    [InlineData("⠂ Fix the build", "claude-title-working")]
+    [InlineData("⣾ Refactor", "claude-title-working")]
+    [InlineData("◐ Thinking", "claude-title-working")]
+    [InlineData("✳ Fix the build", "claude-title-idle")]
+    [InlineData("Claude Code", null)]
+    [InlineData(null, null)]
+    public void ClaudeWindowTitle_GivesItsState(string? title, string? rule) =>
+        Assert.Equal(rule, Rules.Match("claude", "", title)?.Id);
+
+    [Fact]
+    public void ClaudeWindowTitle_LosesToWhatTheScreenShows()
+    {
+        // A permission prompt on screen while the title still spins: the prompt wins
+        Assert.Equal("claude-permission", Rules.Match("claude", Fixture("claude-permission"), "⠂ Write a file")?.Id);
+        Assert.Equal("claude-working", Rules.Match("claude", Fixture("claude-working"), "✳ Idle")?.Id);
+    }
+
+    [Fact]
+    public void ClaudeWithoutHooks_TitleWorkingThenIdle_IsDone()
+    {
+        var node = new TerminalNodeViewModel { Title = "Claude", CommandLine = "claude" };
+        node.ApplyScreen(ScreenRules.ToStatus(Rules.Match("claude", Fixture("claude-idle"), "⠐ Fix it")));
+        Assert.Equal(NodeStatus.Working, node.Status);
+        node.ApplyScreen(ScreenRules.ToStatus(Rules.Match("claude", Fixture("claude-idle"), "✳ Fix it")));
+        Assert.Equal(NodeStatus.Done, node.Status);
+    }
+
+    [Fact]
+    public void SkipStateUpdate_Rule_HasNoState()
+    {
+        var rules = RulesFrom("""
+            { "rules": [
+              { "id": "transcript", "agent": "a", "skip_state_update": true, "priority": 100, "any": ["ctrl+o to toggle"] },
+              { "id": "idle", "agent": "a", "state": "idle", "priority": 1, "any": ["> "] }
+            ] }
+            """);
+        var rule = rules.Match("a", "> \nShowing transcript · ctrl+o to toggle");
+        Assert.Equal("transcript", rule?.Id);
+        Assert.True(rule!.SkipStateUpdate);
+        Assert.Null(ScreenRules.ToStatus(rule));
+    }
+
+    [Fact]
+    public void Packs_NewerReplacesBuiltIn_TooNewIsSkipped_UserFileWins()
+    {
+        Directory.CreateDirectory(_packFolder);
+        File.WriteAllText(Path.Combine(_packFolder, "kovan.json"), """
+            { "pack": "kovan", "version": 999, "min_engine_version": 2, "rules": [
+              { "id": "claude-working", "agent": "claude", "state": "working", "priority": 50, "any": ["brewing"] } ] }
+            """);
+        File.WriteAllText(Path.Combine(_packFolder, "future.json"), """
+            { "pack": "future", "version": 1, "min_engine_version": 999, "rules": [
+              { "id": "x", "agent": "aider", "state": "idle", "any": ["x"] } ] }
+            """);
+        File.WriteAllText(Path.Combine(_packFolder, "old.json"), """
+            { "pack": "kovan", "version": 1, "rules": [ { "id": "old", "agent": "claude", "state": "idle", "any": ["old"] } ] }
+            """);
+        File.WriteAllText(Path.Combine(_packFolder, "extra.json"), """
+            { "version": 3, "rules": [ { "id": "amp-idle", "agent": "amp", "state": "idle", "any": ["type a message"] } ] }
+            """);
+        File.WriteAllText(Path.Combine(_packFolder, "broken.json"), "{ not json");
+        File.WriteAllText(Path.Combine(_packFolder, "typo.json"), """
+            { "pack": "typo", "rules": [ { "id": "t", "agent": "amp", "state": "idle", "Any": ["x"] } ] }
+            """);
+
+        var rules = ScreenRules.Load("does-not-exist.json", _packFolder);
+        // The newer built-in pack replaced the whole built-in one
+        Assert.Equal("claude-working", rules.Match("claude", "Brewing…")?.Id);
+        Assert.Null(rules.Match("claude", Fixture("claude-trust")));
+        Assert.Null(rules.Match("claude", "old"));
+        Assert.False(rules.HasRulesFor("aider"));
+        Assert.False(rules.HasRulesFor("codex"));
+        Assert.Equal("amp-idle", rules.Match("amp", "Type a message")?.Id); // a pack is named after its file by default
+        Assert.Equal(["kovan v999 (kovan.json)", "extra v3 (extra.json)", "typo v0 (typo.json)"], rules.Sources);
+        // Skipped files and rules are reported, not silently dropped
+        Assert.Contains(rules.Warnings, w => w.StartsWith("couldn't read broken.json", StringComparison.Ordinal));
+        Assert.Contains(rules.Warnings, w => w.StartsWith("future.json needs a newer Kovan", StringComparison.Ordinal));
+        Assert.Contains(rules.Warnings, w => w.Contains("typo.json: rule skipped: t: unknown field \"Any\"", StringComparison.Ordinal));
+
+        File.WriteAllText(_userFile, """{ "rules": [ { "id": "claude-working", "agent": "claude", "state": "working", "any": ["mine"] } ] }""");
+        var withUser = ScreenRules.Load(_userFile, _packFolder);
+        Assert.Null(withUser.Match("claude", "brewing"));
+        Assert.Equal("claude-working", withUser.Match("claude", "mine")?.Id);
+    }
+
+    [Theory]
+    [InlineData(new[] { "\u001b]0;⠂ Fix it\u0007" }, "⠂ Fix it")]
+    [InlineData(new[] { "out\u001b]2;one\u001b\\more\u001b]0;two\u0007" }, "two")]
+    [InlineData(new[] { "a\u001b]0;sp", "lit\u0007b" }, "split")]
+    [InlineData(new[] { "a\u001b", "]0;esc split\u0007" }, "esc split")]
+    [InlineData(new[] { "a\u001b]", "0;x\u0007" }, "x")]
+    [InlineData(new[] { "\u001b]7501;state=idle\u0007\u001b]8;;http://x\u0007" }, null)]
+    [InlineData(new[] { "plain output" }, null)]
+    public void TitleParser_FollowsOsc0And2(string[] chunks, string? expected)
+    {
+        var parser = new TerminalTitleParser();
+        string? last = null;
+        foreach (var chunk in chunks) last = parser.Feed(chunk) ?? last;
+        Assert.Equal(expected, last);
+    }
+}
+
+public sealed class ClaudeTypedTextTests
+{
+    [Fact]
+    public void ClaudeWorking_NotFromTextTypedInThePromptBox()
+    {
+        var rules = KovanTerm.Services.ScreenRules.Load("does-not-exist.json", "does-not-exist");
+        var idle = System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "ScreenFixtures", "claude-idle.screen"));
+        // The user typed the footer's words into an idle Claude's prompt box
+        var lines = idle.Replace("\r\n", "\n").Split('\n').ToList();
+        var bottom = lines.FindLastIndex(l => l.TrimStart().StartsWith("────────", StringComparison.Ordinal));
+        var top = lines.FindLastIndex(bottom - 1, l => l.TrimStart().StartsWith("────────", StringComparison.Ordinal));
+        Assert.True(top >= 0 && bottom > top);
+        lines.Insert(bottom, "> what does esc to interrupt do?");
+        Assert.Null(rules.Match("claude", string.Join("\n", lines)));
     }
 }
