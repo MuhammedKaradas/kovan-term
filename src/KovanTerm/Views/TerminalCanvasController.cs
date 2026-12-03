@@ -215,6 +215,15 @@ public sealed class TerminalCanvasController
         return null;
     }
 
+    /// <summary>Each running terminal's root process (see <see cref="ITerminalSurface.ProcessId"/>) and its node.</summary>
+    public Dictionary<int, object> NodesByProcess()
+    {
+        var result = new Dictionary<int, object>();
+        foreach (var (node, entry) in _byNode)
+            if (entry.Terminal?.ProcessId is { } pid) result[pid] = node;
+        return result;
+    }
+
     /// <summary>The node's terminal window; <c>null</c> if it has none (yet).</summary>
     public IntPtr? WindowOf(object node) =>
         _byNode.TryGetValue(node, out var entry) && entry.Terminal != null ? TerminalSnapshot.FindHwnd(entry.Host) : null;

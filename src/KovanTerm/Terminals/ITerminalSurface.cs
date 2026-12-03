@@ -39,6 +39,9 @@ public interface ITerminalSurface
     /// <summary>Gives the terminal keyboard focus; <c>false</c> if it can't take it yet.</summary>
     bool Focus();
 
+    /// <summary>The process the pseudo-console started (the node's root process); <c>null</c> until it runs.</summary>
+    int? ProcessId { get; }
+
     /// <summary>Kills the process and every process under it (e.g. cmd → claude → MCP servers), and closes the pseudo-console.</summary>
     void Terminate();
 }

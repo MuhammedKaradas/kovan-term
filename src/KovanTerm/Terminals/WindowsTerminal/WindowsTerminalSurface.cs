@@ -52,6 +52,8 @@ public sealed class WindowsTerminalSurface : ITerminalSurface
     // The control is the TerminalControl containing the HwndHost; focusing it calls SetFocus on the HWND
     public bool Focus() => _control.Terminal?.Focus() == true;
 
+    public int? ProcessId => (_control.ConPTYTerm?.Process as EasyWindowsTerminalControl.Internals.ProcessFactory.WrappedProcess)?.Pid;
+
     public void Terminate()
     {
         var pty = _control.ConPTYTerm;

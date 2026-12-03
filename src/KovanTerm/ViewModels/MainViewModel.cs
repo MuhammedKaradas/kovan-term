@@ -179,6 +179,7 @@ public partial class MainViewModel : ObservableObject
             var mesh = new MeshServer(MeshBoard, () => _meshAgents, MeshCanvas);
             hookServer.McpHandler = mesh.HandleAsync;
             hookServer.HookResponse = InboxReminder;
+            hookServer.ReportHandler = OnAgentReport;
         }
         BoardPanel = new BoardViewModel(MeshBoard);
         MeshBoard.Changed += () => _dispatcher.BeginInvoke(() =>
@@ -1341,7 +1342,7 @@ public partial class MainViewModel : ObservableObject
         persistent &= profile.Wsl;
         // A saved conversation is resumed (ClaudeSessions finds its transcript); otherwise a new one gets an id now
         var sessionId = PinsConversation(profile, resolvedPath) ? existingSessionId ?? Guid.NewGuid().ToString() : null;
-        var commandLine = BuildCommandLine(profile, resolvedPath, directory, persistent ? id : null);
+        var commandLine = BuildCommandLine(profile, resolvedPath, directory, id, persistent);
         var launch = profile.Wsl
             ? WslLaunchCommandLine(id, profile, resolvedPath, directory, sessionId, persistent, worktree?.RepoRoot)
             : LaunchCommandLine(id, resolvedPath, profile.Arguments, sessionId, directory, worktree?.RepoRoot);
@@ -1493,13 +1494,13 @@ public partial class MainViewModel : ObservableObject
         }
         var arguments = string.Join(' ', extra.Where(a => a.Length > 0));
         return arguments == profile.Arguments ? null
-            : BuildCommandLine(profile with { Arguments = arguments }, wslPath, directory, persistent ? nodeId : null);
+            : BuildCommandLine(profile with { Arguments = arguments }, wslPath, directory, nodeId, persistent);
     }
 
-    private static string BuildCommandLine(TerminalProfile profile, string resolvedPath, string? directory, Guid? persistentNode = null) =>
+    private static string BuildCommandLine(TerminalProfile profile, string resolvedPath, string? directory, Guid nodeId, bool persistent = false) =>
         profile.Wsl
             ? WslLauncher.BuildCommandLine(resolvedPath, profile.Distro, directory ?? WslLauncher.HomeDirectory, profile.Executable, profile.Arguments,
-                persistentNode is { } node ? WslLauncher.SessionName(node) : null)
+                persistent ? WslLauncher.SessionName(nodeId) : null, nodeId)
             : CommandResolver.BuildCommandLine(resolvedPath, profile.Arguments);
 
     private static string NormalizeDirectory(string directory) =>
@@ -1569,6 +1570,17 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     private TerminalNodeViewModel RestoreNode(NodeState s)
     {
+        var node = RestoreNodeFromProfile(s);
+        if (ReportedResumeCommandLine(s, node) is { } resume)
+        {
+            node.LaunchCommandLine = resume;
+            StatusLog($"{node.Title} resumes {s.ReportedResume!.Agent}: {resume}");
+        }
+        return node;
+    }
+
+    private TerminalNodeViewModel RestoreNodeFromProfile(NodeState s)
+    {
         // A web preview has no command to resolve
         if (s.Url != null || s.Note != null || s.Group) return TerminalNodeViewModel.FromState(s);
 
@@ -1589,7 +1601,7 @@ public partial class MainViewModel : ObservableObject
                 return TerminalNodeViewModel.FromState(state, startError: profile.Wsl ? WslNotFoundMessage(profile.Distro) : NotFoundMessage(profile.Executable));
             // Nodes saved before sessions were tracked get a fresh conversation, as they did before
             if (PinsConversation(profile, path) && state.SessionId == null) state = state with { SessionId = Guid.NewGuid().ToString() };
-            var restored = TerminalNodeViewModel.FromState(state, BuildCommandLine(profile, path, s.WorkingDirectory, state.Persistent ? s.Id : null),
+            var restored = TerminalNodeViewModel.FromState(state, BuildCommandLine(profile, path, s.WorkingDirectory, s.Id, state.Persistent),
                 launchCommandLine: profile.Wsl
                     ? WslLaunchCommandLine(s.Id, profile, path, s.WorkingDirectory, state.SessionId, state.Persistent, s.Worktree?.RepoRoot)
                     : LaunchCommandLine(s.Id, path, profile.Arguments, state.SessionId, s.WorkingDirectory, s.Worktree?.RepoRoot),

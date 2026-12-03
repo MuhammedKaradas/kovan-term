@@ -64,6 +64,11 @@ public sealed record NodeState
     public bool Wsl { get; init; }
     /// <summary>Runs in tmux session <c>kovan-&lt;id&gt;</c> inside WSL, which outlives the terminal.</summary>
     public bool Persistent { get; init; }
+    /// <summary>
+    /// The resume command an agent reported for its conversation (docs/add-kovan-support.md), run once on the next
+    /// start; the agent reports it again while it runs.
+    /// </summary>
+    public Services.ReportedResume? ReportedResume { get; init; }
     /// <summary>The agent that opened this terminal through the mesh (<c>node_spawn</c>), and its name then.</summary>
     public Guid? OpenedBy { get; init; }
     public string? OpenedByName { get; init; }

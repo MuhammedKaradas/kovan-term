@@ -215,6 +215,23 @@ MCP stdio server that is a shell loop posting each JSON-RPC line the same way. B
 the settings it started with. The conversation is resumed by the shell (`$(ls ~/.claude/projects/*/<id>.jsonl …)`
 picks `--resume` or `--session-id`), and the reported Linux transcript path is read through `\\wsl.localhost`.
 
+**Agents reporting themselves** (#156, [add-kovan-support.md](add-kovan-support.md)): any agent can report its state,
+resume command and exit with `KovanLaunch node report-agent | report-agent-session | release-agent`. Kovan sets
+`KOVAN_ENV`, `KOVAN_BIN_PATH` and `KOVAN_ENDPOINT` in its own environment at startup (forwarded into WSL), so every
+terminal inherits them; the endpoint file holds the `/report` URL and token and is deleted on exit.
+- The terminal control starts processes itself and can't give one its own environment, so `KOVAN_NODE_ID` is only set
+  where Kovan controls the start: WSL nodes export it, and nodes wrapped by KovanLaunch get it. Otherwise the report
+  carries the reporter's pid and `ProcessAncestry` walks a Toolhelp snapshot up to a node's root process (ConPTY's).
+- `ReportedAgent` keeps, per node, the source holding it, its last state and resume command, and the last `seq`
+  accepted per source (older reports are ignored). A state report takes the node; a resume or release only works for
+  the holder. Reports count as the agent's own (`_reports`), so they win over screen rules.
+- When the node's root is a shell, the shell's child on the way to the reporter is the agent: its exit releases the
+  node (`WatchReportingAgent`).
+- The resume command is saved with the node (`ReportedResume`) and run once on the next start by `ResumeLaunch`
+  (inside PowerShell or cmd, otherwise instead of the program), only for nodes that don't start an agent Kovan
+  already resumes. Claude Code's HTTP hooks have no sequence number; Claude waits for each hook, so they arrive in
+  order anyway.
+
 **Codex and Gemini CLI inside WSL:** status needs nothing extra.
 - Codex's OSC 7501 reports and the screen rules (Gemini) read the terminal, which works the same for a distro.
 - The node knows its agent from the profile's executable (`AgentExecutable`); its command line is `wsl.exe`'s.

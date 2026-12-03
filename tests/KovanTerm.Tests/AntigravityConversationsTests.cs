@@ -61,7 +61,7 @@ public sealed class AntigravityConversationsTests : IDisposable
         Assert.Equal("", c.Arguments(Id, $"--conversation={Other}"));
     }
 
-    private sealed class NoDialogs : IDialogService
+    internal sealed class NoDialogs : IDialogService
     {
         public bool ShowNewTerminal(NewTerminalViewModel viewModel) => false;
         public bool ShowRecentConversations(RecentConversationsViewModel viewModel) => false;
