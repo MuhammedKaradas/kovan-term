@@ -153,6 +153,8 @@ Closes #5
 - Fill in the PR template; for changes that affect smoothness, include before/after numbers from
   `KOVAN_PERF_SELFTEST` (see the [`perf-check`](.agents/skills/perf-check/SKILL.md) skill).
 - `dotnet build -c Release` must have no warnings and `dotnet test` must pass.
+- A user-visible change adds a line under `## [Unreleased]` in `CHANGELOG.md`, written for the people who download
+  the release.
 - CI checks every PR: the build and tests, and a secret scan (gitleaks) over its commits. A token or key that was
   committed must be revoked, not just removed in a later commit.
 - Dependabot opens weekly PRs for outdated packages and actions. Updates of the terminal control are tested by hand
@@ -163,15 +165,17 @@ Closes #5
 
 Run the [`pre-release-audit`](.agents/skills/pre-release-audit/SKILL.md) checklist first.
 
-1. Update `<Version>` in `src/KovanTerm/KovanTerm.csproj` and merge it into `main`.
+1. Update `<Version>` in `src/KovanTerm/KovanTerm.csproj`, rename `## [Unreleased]` in `CHANGELOG.md` to the version
+   and date (with a new empty `[Unreleased]` above it), and merge both into `main`.
 2. Tag and push:
    ```bash
    git tag v0.1.0
    git push origin v0.1.0
    ```
-3. The `Release` workflow runs the tests, builds the self-contained `win-x64` package and creates a
-   **draft** GitHub Release with the zip and a SHA256 file.
-4. Review the notes on the Release page and publish it. Tags containing `-` (`v0.2.0-beta.1`) are
+3. The `Release` workflow runs the tests, builds the two `win-x64` packages (self-contained, and small for winget)
+   and creates a **draft** GitHub Release with the zips, their SHA256 files and the version's `CHANGELOG.md` section
+   as notes (`tools/changelog-section.ps1`).
+4. Review the notes on the Release page and publish it. Then submit the winget manifests (`packaging/winget`). Tags containing `-` (`v0.2.0-beta.1`) are
    marked as pre-releases.
 
 The package doesn't need .NET installed (~60 MB zip). The executable isn't signed, so Windows
