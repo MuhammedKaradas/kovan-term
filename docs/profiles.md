@@ -16,7 +16,7 @@ directory in the dialog opened by the "+ New terminal" button or by right-clicki
 | `claude-ollama` | Claude Code (Ollama) | `claude` on the local Ollama, with a model picked in the dialog |
 | `codex` | Codex | `codex` |
 | `cursor` | Cursor CLI | `cursor-agent` |
-| `opencode` | OpenCode | `opencode`; its status shows from OpenCode 2 on (it reports it with OSC 7501) |
+| `opencode` | OpenCode | `opencode`; OpenCode 2 reports its status with OSC 7501, OpenCode 1.x is read from its screen |
 | `qwen` | Qwen Code | `qwen`; shows its status and keeps its conversation, like Claude Code |
 | `antigravity` | Antigravity | `agy`, with its status reports turned on (`AGY_CLI_OSC7501=on`) |
 | `gemini` | Gemini CLI (retired) | `gemini`; Google retired it for personal and free accounts in June 2026, Antigravity replaces it |

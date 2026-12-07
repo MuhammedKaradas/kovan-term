@@ -1,7 +1,7 @@
 # Screen rules
 
 Kovan reads an agent's state from its terminal screen and window title when the agent doesn't report it itself:
-folder trust prompts, Codex's hook review, Gemini CLI, Claude Code without hooks. Rules are data, so when a CLI
+folder trust prompts, Codex's hook review, Gemini CLI, OpenCode 1.x, Claude Code without hooks. Rules are data, so when a CLI
 changes its wording, a JSON file changes, not Kovan.
 
 ## Where rules come from

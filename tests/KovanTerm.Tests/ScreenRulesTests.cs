@@ -36,6 +36,10 @@ public sealed class ScreenRulesTests : IDisposable
     [InlineData("gemini", "gemini-permission", "gemini-permission")]
     [InlineData("gemini", "gemini-working", "gemini-working")]
     [InlineData("gemini", "gemini-idle", "gemini-idle")]
+    [InlineData("opencode", "opencode-permission", "opencode-permission")]
+    [InlineData("opencode", "opencode-working", "opencode-working")] // the footer's ctrl+p too: working wins
+    [InlineData("opencode", "opencode-idle", "opencode-idle")]
+    [InlineData("opencode", "opencode-idle-after-turn", "opencode-idle")]
     public void Fixtures_MatchTheExpectedRule(string agent, string fixture, string? expectedRule) =>
         Assert.Equal(expectedRule, Rules.Match(agent, Fixture(fixture))?.Id);
 

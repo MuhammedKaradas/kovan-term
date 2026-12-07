@@ -1,7 +1,7 @@
 {
   "//": "Screen rules: an agent's state read from its terminal screen and window title, for prompts that send no hook or status report. Syntax: docs/screen-rules.md. The highest priority match wins; no match means 'no opinion'. Each rule has captured screens in tests/KovanTerm.Tests/ScreenFixtures. Bump 'version' with every change; a newer 'kovan' pack in the screen-rules folder of Kovan's data folder replaces this one, and screen-rules.json in Kovan's data folder overrides rules by id.",
   "pack": "kovan",
-  "version": 2,
+  "version": 3,
   "min_engine_version": 2,
   "rules": [
     {
@@ -119,6 +119,31 @@
       "state": "idle",
       "priority": 10,
       "any": ["type your message"]
+    },
+    {
+      "//": "OpenCode 1.x; OpenCode 2 reports its state with OSC 7501, which wins over these",
+      "id": "opencode-permission",
+      "agent": "opencode",
+      "state": "blocked",
+      "kind": "permission",
+      "priority": 80,
+      "all": ["permission required", "allow once", "reject"]
+    },
+    {
+      "//": "Next to the progress bar under the prompt box",
+      "id": "opencode-working",
+      "agent": "opencode",
+      "state": "working",
+      "priority": 50,
+      "any": ["esc interrupt"]
+    },
+    {
+      "//": "The footer's command palette hint, shown whenever the prompt box waits for input",
+      "id": "opencode-idle",
+      "agent": "opencode",
+      "state": "idle",
+      "priority": 10,
+      "any": ["ctrl+p"]
     }
   ]
 }
