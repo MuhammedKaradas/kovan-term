@@ -175,6 +175,10 @@
                     <Run Text="When Kovan opens, it asks GitHub for the latest release; nothing is downloaded or installed for you."/>
                     <Hyperlink NavigateUri="{Binding ReleasesPage}" RequestNavigate="Releases_RequestNavigate">All releases</Hyperlink>
                 </TextBlock>
+                <CheckBox Content="Get updated agent status rules between releases" IsChecked="{Binding UpdateScreenRules}"
+                          AutomationProperties.Name="Update status rules" Margin="0,8,0,0"/>
+                <TextBlock Style="{StaticResource Hint}"
+                           Text="Twice a day Kovan downloads the rules that read agents' states from their screens, the same reviewed file the next release will have, from Kovan's GitHub repository. Rules are data, not code."/>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

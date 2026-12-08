@@ -80,6 +80,16 @@ public partial class MainWindow : FluentWindow
             await Task.Delay(TimeSpan.FromSeconds(10));
             await _vm.CheckForUpdateAsync();
         };
+        // Status rules between releases, if turned on: after the update check, then twice a day
+        ContentRendered += async (_, _) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(20));
+            while (true)
+            {
+                await _vm.UpdateScreenRulesAsync();
+                await Task.Delay(ScreenRuleUpdates.Interval);
+            }
+        };
         _vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.Theme)) theme.Apply(_vm.Theme);

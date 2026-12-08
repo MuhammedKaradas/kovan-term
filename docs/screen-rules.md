@@ -13,6 +13,24 @@ changes its wording, a JSON file changes, not Kovan.
 3. **Your file**, `<data dir>\screen-rules.json`: a rule with the same `id` replaces the one from a pack, a new id is
    added. It always wins.
 
+### Updates between releases
+
+With **Settings → About → Get updated agent status rules between releases** (off by default), Kovan downloads
+`src/KovanTerm/Resources/screen-rules.json` from this repository's `main` branch over HTTPS, 20 seconds after it opens
+and then every 12 hours (and right away when you turn it on). That is the same file the next release embeds: it
+changes only through reviewed pull requests, with captured screens checked by CI. Nothing else is downloaded, and no
+other address can be configured. The request carries only Kovan's name and version as its user agent.
+
+The file is installed as `<data dir>\screen-rules\kovan.json` and used at once, without a restart, only if all of
+these hold; otherwise it's ignored and the status log says why:
+
+- its `pack` is `kovan` and its `version` is higher than the one in use;
+- its `min_engine_version` is one this Kovan understands, and every rule in it can be read (a pack with a rule this
+  Kovan would skip is refused as a whole);
+- it's smaller than 512 KB.
+
+To go back to the built-in rules, turn the setting off and delete `<data dir>\screen-rules\kovan.json`.
+
 With `KOVAN_STATUS_LOG=<file>`, Kovan logs which packs it loaded (`screen rules: kovan v2 (built in), …`) and every
 match.
 
@@ -94,3 +112,6 @@ words the user typed, or an old prompt further up, from matching a rule meant fo
    `tests/KovanTerm.Tests/ScreenFixtures/<agent>-<state>.screen`.
 2. Add or change the rule, and bump the pack's `version`.
 3. Add the fixture to `ScreenRulesTests.Fixtures_MatchTheExpectedRule`, and run `dotnet test`.
+4. Once it's merged into `main`, Kovans with rule updates turned on pick it up within 12 hours. If the change needs
+   something the rule engine doesn't have yet, raise `min_engine_version` (and `ScreenRules.EngineVersion` in the same
+   pull request), so older Kovans keep their rules instead of half-reading the new ones.
