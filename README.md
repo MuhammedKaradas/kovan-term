@@ -129,6 +129,18 @@ Where it goes its own way:
 - agents inside WSL;
 - one prompt sent to several agents.
 
+## Code signing policy
+
+Kovan Term's release files are built from this repository by the [Release workflow](.github/workflows/release.yml) on
+GitHub Actions. Signing them through the [SignPath Foundation](https://signpath.org) is being set up; until then
+releases (including 0.1.0) are unsigned, and each release's `.sha256` files let you check what you downloaded.
+
+- Committers and reviewers: [MuhammedKaradas](https://github.com/MuhammedKaradas)
+- Approvers: [MuhammedKaradas](https://github.com/MuhammedKaradas)
+- Privacy: [docs/privacy.md](docs/privacy.md). This program will not transfer any information to other networked
+  systems unless specifically requested by the user or the person installing or operating it, except as listed there,
+  and each of those can be turned off.
+
 ## License
 
 [MIT](LICENSE)

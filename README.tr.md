@@ -129,6 +129,16 @@ Kendi yolundan gittiği yerler:
 - WSL içindeki ajanlar;
 - tek istemi birden çok ajana göndermek.
 
+## Kod imzalama politikası
+
+Kovan Term'in sürüm dosyaları bu repodan, GitHub Actions'taki [Release iş akışıyla](.github/workflows/release.yml)
+derlenir. Dosyaların [SignPath Foundation](https://signpath.org) üzerinden imzalanması kuruluyor; o zamana kadar
+sürümler (0.1.0 dahil) imzasızdır, indirdiğiniz dosyayı her sürümdeki `.sha256` dosyalarıyla doğrulayabilirsiniz.
+
+- Commit yetkisi ve inceleme: [MuhammedKaradas](https://github.com/MuhammedKaradas)
+- İmza onayı: [MuhammedKaradas](https://github.com/MuhammedKaradas)
+- Gizlilik: [docs/privacy.md](docs/privacy.md) (İngilizce). Kovan, orada listelenenler dışında kullanıcı istemedikçe
+  başka sistemlere bilgi göndermez; listelenenlerin her biri kapatılabilir.
 ## Lisans
 
 [MIT](LICENSE)
