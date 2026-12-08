@@ -99,6 +99,7 @@ dotnet run --project src/KovanTerm -c Release
 - [Contributing](CONTRIBUTING.md): how to build, test and send a change
 - [Code of conduct](CODE_OF_CONDUCT.md)
 - [Security policy](SECURITY.md): report vulnerabilities privately
+- [Privacy](docs/privacy.md): every connection Kovan makes, and how to turn it off
 
 ## Acknowledgements
 

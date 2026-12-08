@@ -98,6 +98,7 @@ dotnet run --project src/KovanTerm -c Release
 - [Katkı kuralları](CONTRIBUTING.md): derleme, test ve değişiklik gönderme
 - [Davranış kuralları](CODE_OF_CONDUCT.md)
 - [Güvenlik politikası](SECURITY.md): açıkları gizli bildirin
+- [Gizlilik](docs/privacy.md): Kovan'ın yaptığı tüm bağlantılar ve nasıl kapatılacakları
 
 ## Teşekkürler
 
