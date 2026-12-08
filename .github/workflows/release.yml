@@ -79,10 +79,11 @@ jobs:
         run: |
           $name = '${{ steps.version.outputs.file }}'
           $small = '${{ steps.version.outputs.small }}'
-          $prerelease = if ('${{ steps.version.outputs.version }}'.Contains('-')) { '--prerelease' } else { '' }
+          # Arguments as an array: an empty '' would reach gh as a file name ("no matches found")
+          $flags = @('--draft', '--title', "Kovan Term $env:GITHUB_REF_NAME")
+          if ('${{ steps.version.outputs.version }}'.Contains('-')) { $flags += '--prerelease' }
           # The notes are the version's section of CHANGELOG.md; GitHub's generated list of pull requests if it has none
           $notes = ./tools/changelog-section.ps1 -Version '${{ steps.version.outputs.version }}'
-          if ($notes) { $notes | Out-File dist/notes.md -Encoding utf8; $notesArgs = '--notes-file', 'dist/notes.md' }
-          else { Write-Warning 'No CHANGELOG.md section for this version'; $notesArgs = '--generate-notes' }
-          gh release create $env:GITHUB_REF_NAME "dist/$name.zip" "dist/$name.zip.sha256" "dist/$small.zip" "dist/$small.zip.sha256" `
-            --draft @notesArgs --title "Kovan Term $env:GITHUB_REF_NAME" $prerelease
+          if ($notes) { $notes | Out-File dist/notes.md -Encoding utf8; $flags += '--notes-file', 'dist/notes.md' }
+          else { Write-Warning 'No CHANGELOG.md section for this version'; $flags += '--generate-notes' }
+          gh release create $env:GITHUB_REF_NAME "dist/$name.zip" "dist/$name.zip.sha256" "dist/$small.zip" "dist/$small.zip.sha256" @flags
