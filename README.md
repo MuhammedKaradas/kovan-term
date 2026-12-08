@@ -9,9 +9,9 @@ an **infinite canvas**, each in its own **real terminal**.
 
 > ⚠️ Early days: 0.1.0 is the first release, so expect rough edges. What's next: [docs/roadmap.md](docs/roadmap.md)
 
-![Four agents on the canvas: two Claude Code nodes, Codex and Antigravity](docs/images/canvas.png)
+![Four agents on the canvas: two Claude Code nodes, OpenCode and Codex](docs/images/canvas.png)
 
-<sub>Two Claude Code agents, Codex and Antigravity working on one small project. Both Claude Code agents wait for your approval: Allow and Deny are on their title bars and in the Agents panel.</sub>
+<sub>Two Claude Code agents, OpenCode and Codex working on one small project. All four wait for your approval: Allow and Deny are on their title bars and in the Agents panel.</sub>
 
 ## Why?
 

@@ -9,9 +9,9 @@ kendi **gerçek terminalinde**, yan yana çalıştıran hafif bir Windows uygula
 
 > ⚠️ Henüz başında: 0.1.0 ilk sürüm, pürüzler olabilir. Sırada ne var: [docs/roadmap.md](docs/roadmap.md) (İngilizce)
 
-![Tuvalde dört ajan: iki Claude Code, Codex ve Antigravity](docs/images/canvas.png)
+![Tuvalde dört ajan: iki Claude Code, OpenCode ve Codex](docs/images/canvas.png)
 
-<sub>İki Claude Code ajanı, Codex ve Antigravity küçük bir proje üzerinde çalışıyor. İki Claude Code ajanı da onayını bekliyor: Allow ve Deny düğmeleri hem başlık çubuklarında hem Ajanlar panelinde.</sub>
+<sub>İki Claude Code ajanı, OpenCode ve Codex küçük bir proje üzerinde çalışıyor. Dördü de onayını bekliyor: Allow ve Deny düğmeleri hem başlık çubuklarında hem Ajanlar panelinde.</sub>
 
 ## Neden?
 
