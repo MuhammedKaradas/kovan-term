@@ -1,8 +1,8 @@
-<img src="docs/images/logo.png" alt="" width="96" align="right">
+<p align="center"><img src="docs/images/logo.png" alt="" width="96"></p>
 
-# Kovan Term
+<h1 align="center">Kovan Term</h1>
 
-**English** · [Türkçe](README.tr.md)
+<p align="center"><b>English</b> · <a href="README.tr.md">Türkçe</a></p>
 
 A lightweight Windows app that runs AI coding agents (Claude Code, Codex, Antigravity…) side by side on
 an **infinite canvas**, each in its own **real terminal**.

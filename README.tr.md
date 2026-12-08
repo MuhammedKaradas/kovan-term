@@ -1,8 +1,8 @@
-<img src="docs/images/logo.png" alt="" width="96" align="right">
+<p align="center"><img src="docs/images/logo.png" alt="" width="96"></p>
 
-# Kovan Term
+<h1 align="center">Kovan Term</h1>
 
-[English](README.md) · **Türkçe**
+<p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
 
 AI kodlama ajanlarını (Claude Code, Codex, Antigravity…) **sonsuz bir tuval** üzerinde, her biri
 kendi **gerçek terminalinde**, yan yana çalıştıran hafif bir Windows uygulaması.
