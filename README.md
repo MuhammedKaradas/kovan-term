@@ -7,7 +7,7 @@
 A lightweight Windows app that runs AI coding agents (Claude Code, Codex, Antigravity…) side by side on
 an **infinite canvas**, each in its own **real terminal**.
 
-> ⚠️ Early development (v0.1). Roadmap: [docs/roadmap.md](docs/roadmap.md)
+> ⚠️ Early days: 0.1.0 is the first release, so expect rough edges. What's next: [docs/roadmap.md](docs/roadmap.md)
 
 ![Four agents on the canvas: two Claude Code nodes, Codex and Antigravity](docs/images/canvas.png)
 

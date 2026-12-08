@@ -1,74 +1,37 @@
 # Roadmap
 
-See the [milestones](https://github.com/MuhammedKaradas/kovan-term/milestones) on GitHub for the live
-status. This document explains the big picture and why things are ordered the way they are.
+See the [issues](https://github.com/MuhammedKaradas/kovan-term/issues) on GitHub for the live status. This document
+explains the big picture and why things are ordered the way they are.
 
-## v0.1 Foundation: a canvas you can use every day
+## Done: 0.1.0, the first release
 
-Goal: open Kovan Term every day and work with agents in it.
+The four planned stages all shipped in [0.1.0](https://github.com/MuhammedKaradas/kovan-term/releases/tag/v0.1.0)
+(the full list is in the [changelog](../CHANGELOG.md)):
 
-| # | Item | Status |
-|---|---|---|
-| #1 | Move to MVVM and set up the project structure | ✅ |
-| #2 | Save and restore the workspace | ✅ |
-| #3 | Agent profiles and a "new terminal" menu | ✅ |
-| #4 | Resize terminal nodes | ✅ |
-| #5 | Snapshot mode improvements (smoothness) | ✅ |
-| #6 | Put off-screen terminals to sleep | ✅ |
-| #7 | Keyboard shortcuts and focus navigation | ✅ |
-| #8 | Research the terminal dependency risk | ✅ ([0002](decisions/0002-terminal-dependency-risk.md)) |
-| #9 | Installer package and release publishing | ✅ |
-| #24 | Closed terminals kept running in the background (bug) | ✅ |
-| #35 | Canvas scrolled by itself when a terminal took focus (bug) | ✅ |
-| #25 | Modern Windows 11 look with WPF-UI | |
-| #34 | Small text "jump" when a gesture ends | |
+| Stage | What it brought |
+|---|---|
+| Foundation | MVVM, saving and restoring the workspace, profiles, resizable nodes, snapshot mode, sleeping off-screen terminals, keyboard shortcuts, the Windows 11 look ([#1–#9, #25](https://github.com/MuhammedKaradas/kovan-term/milestone/1?closed=1)) |
+| Agent awareness | Agent status from hooks, OSC 7501 reports and screen rules; notifications; answering permission prompts from outside the terminal; resuming sessions; usage and quota ([#10–#14](https://github.com/MuhammedKaradas/kovan-term/milestone/2?closed=1)) |
+| Workspace | Notes, a task board, web previews, git worktrees, groups and workspaces ([#15–#19](https://github.com/MuhammedKaradas/kovan-term/milestone/3?closed=1)) |
+| Voice | Local dictation with Whisper and voice commands ([#20, #21](https://github.com/MuhammedKaradas/kovan-term/milestone/4?closed=1)) |
 
-## v0.2 Agent awareness
+Along the way: one prompt sent to several agents, Windows notifications, agents inside WSL, an agent mesh (messages,
+a task board and file leases between agents), and the Changes panel.
 
-Goal: see at a glance which agent is working and which one is waiting for you.
+## Next
 
 | # | Item |
 |---|---|
-| #10 | Detect agent status through a Claude Code hook bridge ([0003](decisions/0003-agent-status-via-http-hooks.md)) |
-| #11 | Waiting-agent notifications and a control panel |
-| #12 | Codex and Gemini CLI status support |
-| #13 | Resume agent sessions |
-| #14 | Usage and quota tracking |
-
-## v0.3 Workspace
-
-Goal: plans, tasks, previews and code on the same canvas.
-
-| # | Item |
-|---|---|
-| #15 | Note node (markdown) |
-| #16 | Task board (kanban) node |
-| #17 | Web preview node (WebView2) |
-| #18 | Git worktree integration |
-| #19 | Groups (spaces) and per-project separation |
-
-## v0.4 Voice
-
-Goal: talk instead of typing, and drive the canvas by voice. This is what sets Kovan Term apart from
-similar projects.
-
-| # | Item |
-|---|---|
-| #20 | Local dictation (Whisper.net) |
-| #21 | Voice command planner |
-
-## Not scheduled yet
-
-| # | Item |
-|---|---|
-| #78 | Send one prompt to several agents |
-| #80 | Windows notifications when an agent needs you or finishes |
+| [#103](https://github.com/MuhammedKaradas/kovan-term/issues/103) | Fix what manual testing finds |
+| [#106](https://github.com/MuhammedKaradas/kovan-term/issues/106) | Distribution: winget (submitted), signed releases (SignPath Foundation, applied), maybe the Microsoft Store |
+| [#155](https://github.com/MuhammedKaradas/kovan-term/issues/155) | Sharper screen rules and rules for more agents (Amp, Cline, Copilot CLI…); fetching newer rules is done |
+| [#170](https://github.com/MuhammedKaradas/kovan-term/issues/170) | An occasional slow frame while zooming |
+| [#158](https://github.com/MuhammedKaradas/kovan-term/issues/158) | Research: keep terminals running in a background process, so an update or a crash doesn't end agents' work |
 
 ## Why this order
 
-1. **Foundation before features:** any feature added before persistence and MVVM would have had to be
-   rewritten later.
-2. **Agent awareness before voice:** most voice commands ("go to the waiting agent") need to know the
-   agents' status.
-3. **Smoothness is measured in every release:** being lightweight is the reason this project exists.
-   New node types (WebView2 included) must work with snapshot mode.
+1. **What people hit first:** bugs found by using it every day and an easy, trusted install come before new features.
+2. **Agents change their screens often:** rules that can be updated between releases keep status right without
+   waiting for a new version.
+3. **Smoothness is measured in every release:** being lightweight is the reason this project exists. New node types
+   must work with snapshot mode.

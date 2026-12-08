@@ -7,7 +7,7 @@
 AI kodlama ajanlarını (Claude Code, Codex, Antigravity…) **sonsuz bir tuval** üzerinde, her biri
 kendi **gerçek terminalinde**, yan yana çalıştıran hafif bir Windows uygulaması.
 
-> ⚠️ Erken geliştirme aşamasında (v0.1). Yol haritası: [docs/roadmap.md](docs/roadmap.md) (İngilizce)
+> ⚠️ Henüz başında: 0.1.0 ilk sürüm, pürüzler olabilir. Sırada ne var: [docs/roadmap.md](docs/roadmap.md) (İngilizce)
 
 ![Tuvalde dört ajan: iki Claude Code, Codex ve Antigravity](docs/images/canvas.png)
 
