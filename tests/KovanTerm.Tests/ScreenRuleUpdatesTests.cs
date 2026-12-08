@@ -123,14 +123,12 @@ public sealed class ScreenRuleUpdatesTests : IDisposable
     {
         var fetches = 0;
         var vm = NewViewModel(updatesOn: true, () => { fetches++; return Task.FromResult<string?>(Pack(BuiltIn + 1)); });
-        var before = vm.ScreenRulePackVersion;
 
-        await vm.UpdateScreenRulesAsync();
+        Assert.Equal(ScreenRuleUpdates.Interval, await vm.UpdateScreenRulesAsync());
         await vm.UpdateScreenRulesAsync();
 
         Assert.True(File.Exists(Installed));
         Assert.Equal(BuiltIn + 1, vm.ScreenRulePackVersion);
-        Assert.NotEqual(before, vm.ScreenRulePackVersion);
         Assert.Equal(1, fetches);
     }
 
@@ -140,9 +138,46 @@ public sealed class ScreenRuleUpdatesTests : IDisposable
         var vm = NewViewModel(updatesOn: true, () => Task.FromResult<string?>(null));
         var before = vm.ScreenRulePackVersion;
 
-        await vm.UpdateScreenRulesAsync();
+        // Asked again soon, not in 12 hours
+        Assert.Equal(ScreenRuleUpdates.RetryAfterFailure, await vm.UpdateScreenRulesAsync());
 
         Assert.Equal(before, vm.ScreenRulePackVersion);
         Assert.False(File.Exists(Installed));
+    }
+
+    [Fact]
+    public async Task ADifferentlyCasedPackName_IsStillTheBuiltInPack() =>
+        Assert.Equal(BuiltIn + 1, ScreenRuleUpdates.Install(Pack(BuiltIn + 1, pack: "Kovan"), BuiltIn, Packs).Installed);
+
+    [Fact]
+    public async Task SavingOtherSettings_DoesntFetch_TurningUpdatesOnDoes()
+    {
+        var fetches = 0;
+        var vm = NewViewModel(updatesOn: false, () => { fetches++; return Task.FromResult<string?>(null); });
+        var settings = new SettingsStore(Path.Combine(_dir, "settings.json"));
+
+        vm.OnSettingsSavedForScreenRules();                       // e.g. the theme changed, updates still off
+        settings.Save(settings.Load() with { UpdateScreenRules = true });
+        vm.OnSettingsSavedForScreenRules();                       // turned on: fetches
+        vm.OnSettingsSavedForScreenRules();                       // another setting changed: doesn't
+        await Task.Yield();
+
+        Assert.Equal(1, fetches);
+    }
+
+    [Fact]
+    public async Task AFailureWhileInstalling_IsLoggedNotThrown()
+    {
+        // The pack folder's path is a file: creating the folder fails
+        var file = Path.Combine(_dir, "not-a-folder");
+        File.WriteAllText(file, "");
+        var vm = NewViewModel(updatesOn: true, () => Task.FromResult<string?>(Pack(BuiltIn + 1)));
+        vm.ScreenRulePackFolder = Path.Combine(file, "screen-rules");
+
+        var before = vm.ScreenRulePackVersion;
+
+        await vm.UpdateScreenRulesAsync();                         // doesn't throw
+
+        Assert.Equal(before, vm.ScreenRulePackVersion);
     }
 }

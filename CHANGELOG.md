@@ -6,13 +6,6 @@ GitHub release notes, so write it for the people who download it.
 
 ## [Unreleased]
 
-### Added
-
-- OpenCode 1.x nodes show their status (working, needs you, waiting), read from OpenCode's screen.
-- Settings → About → **Get updated agent status rules between releases** (off by default): when an agent CLI changes
-  its prompts, the fix reaches you without waiting for a Kovan release. Only the reviewed rules file from this
-  repository, and only data.
-
 ## [0.1.0] - 2026-12-08
 
 The first release: AI coding agents side by side in real terminals on an infinite canvas, on Windows.
@@ -59,6 +52,9 @@ The first release: AI coding agents side by side in real terminals on an infinit
 - Voice: dictate into the current terminal with local Whisper, and voice commands in Turkish and English.
 - Keeps Windows awake while agents work.
 - Tells you when a newer release is out (nothing is downloaded by itself).
+- Optionally, updated agent status rules between releases (Settings → About, off by default): when an agent CLI
+  changes its prompts, the fix reaches you without a new Kovan. Only the reviewed rules file from this repository, and
+  only data.
 - Opt-in crash reports and usage statistics, both off until you turn them on.
 - Packages: a self-contained zip, a small zip that needs the .NET 10 Desktop Runtime, and winget manifests.
 

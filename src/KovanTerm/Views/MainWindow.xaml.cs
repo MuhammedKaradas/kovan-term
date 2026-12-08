@@ -84,11 +84,7 @@ public partial class MainWindow : FluentWindow
         ContentRendered += async (_, _) =>
         {
             await Task.Delay(TimeSpan.FromSeconds(20));
-            while (true)
-            {
-                await _vm.UpdateScreenRulesAsync();
-                await Task.Delay(ScreenRuleUpdates.Interval);
-            }
+            while (true) await Task.Delay(await _vm.UpdateScreenRulesAsync());
         };
         _vm.PropertyChanged += (_, e) =>
         {

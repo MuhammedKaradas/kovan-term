@@ -1142,20 +1142,49 @@ public partial class MainViewModel : ObservableObject
     /// If rule updates are turned on (off by default), fetches the repository's rule pack and, if it's newer and
     /// valid, installs it and reloads the rules. At most once every 10 minutes, however often it's asked.
     /// </summary>
-    public async Task UpdateScreenRulesAsync()
+    /// <returns>When to ask again: <see cref="ScreenRuleUpdates.Interval"/>, or sooner after a failed fetch.</returns>
+    public async Task<TimeSpan> UpdateScreenRulesAsync()
     {
-        if (!Settings.UpdateScreenRules || DateTime.UtcNow - _lastScreenRuleCheck < TimeSpan.FromMinutes(10)) return;
+        var on = Settings.UpdateScreenRules;
+        _screenRuleUpdatesWereOn = on;
+        if (!on || DateTime.UtcNow - _lastScreenRuleCheck < TimeSpan.FromMinutes(10)) return ScreenRuleUpdates.Interval;
         _lastScreenRuleCheck = DateTime.UtcNow;
-        if (await FetchScreenRules() is not { } json)
+        try
         {
-            StatusLog("screen rule update: couldn't fetch");
-            return;
+            if (await FetchScreenRules() is not { } json)
+            {
+                // Offline at startup, GitHub down…: try again soon rather than in 12 hours
+                StatusLog("screen rule update: couldn't fetch");
+                return ScreenRuleUpdates.RetryAfterFailure;
+            }
+            var folder = ScreenRulePackFolder;
+            // The version on disk (built-in or an earlier update), not the startup copy's: the folder may be another one
+            var result = await Task.Run(() => ScreenRuleUpdates.Install(json, PackVersionIn(folder), folder));
+            StatusLog($"screen rule update: {result.Message}");
+            if (result.Installed != null) _screenRules = await Task.Run(() => LoadScreenRules(folder));
         }
-        var have = ScreenRulePackVersion;
-        var folder = ScreenRulePackFolder;
-        var result = await Task.Run(() => ScreenRuleUpdates.Install(json, have, folder));
-        StatusLog($"screen rule update: {result.Message}");
-        if (result.Installed != null) _screenRules = LoadScreenRules(folder);
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException
+                                       or System.Text.Json.JsonException or ArgumentException or NotSupportedException)
+        {
+            // Called from an async void loop and a fire-and-forget: a failure here must never take the app down
+            StatusLog($"screen rule update failed: {ex.Message}");
+            return ScreenRuleUpdates.RetryAfterFailure;
+        }
+        return ScreenRuleUpdates.Interval;
+    }
+
+    private static int PackVersionIn(string folder) =>
+        ScreenRules.Load(packFolder: folder).PackVersions.TryGetValue(ScreenRules.BuiltInPack, out var v) ? v : 0;
+
+    private bool _screenRuleUpdatesWereOn;
+
+    /// <summary>After the settings are saved: turning rule updates on checks right away; other changes don't fetch.</summary>
+    public void OnSettingsSavedForScreenRules()
+    {
+        var on = Settings.UpdateScreenRules;
+        var turnedOn = on && !_screenRuleUpdatesWereOn;
+        _screenRuleUpdatesWereOn = on;
+        if (turnedOn) _ = UpdateScreenRulesAsync();
     }
 
     private static ScreenRules LoadScreenRules(string? packFolder = null)
@@ -1195,7 +1224,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (StatusLogPath == null) return;
         try { File.AppendAllText(StatusLogPath, $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}"); }
-        catch (IOException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private void UpdateStatus(TerminalNodeViewModel node, Action apply)

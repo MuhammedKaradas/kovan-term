@@ -17,7 +17,8 @@ changes its wording, a JSON file changes, not Kovan.
 
 With **Settings → About → Get updated agent status rules between releases** (off by default), Kovan downloads
 `src/KovanTerm/Resources/screen-rules.json` from this repository's `main` branch over HTTPS, 20 seconds after it opens
-and then every 12 hours (and right away when you turn it on). That is the same file the next release embeds: it
+and then every 12 hours (15 minutes after a failed attempt, and right away when you turn it on; changing other
+settings doesn't download anything). That is the same file the next release embeds: it
 changes only through reviewed pull requests, with captured screens checked by CI. Nothing else is downloaded, and no
 other address can be configured. The request carries only Kovan's name and version as its user agent.
 

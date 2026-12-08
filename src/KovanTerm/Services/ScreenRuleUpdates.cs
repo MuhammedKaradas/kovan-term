@@ -23,6 +23,9 @@ public static class ScreenRuleUpdates
     /// <summary>How often a long-running Kovan asks again.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromHours(12);
 
+    /// <summary>How soon to ask again after a fetch failed (offline at startup).</summary>
+    public static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(15);
+
     private static readonly HttpClient Http = CreateClient();
 
     private static HttpClient CreateClient()
@@ -70,7 +73,7 @@ public static class ScreenRuleUpdates
         {
             return new(null, $"not a rule file: {ex.Message}");
         }
-        if (!string.Equals(pack.Pack, ScreenRules.BuiltInPack, StringComparison.Ordinal))
+        if (!string.Equals(pack.Pack, ScreenRules.BuiltInPack, StringComparison.OrdinalIgnoreCase))
             return new(null, $"pack '{pack.Pack}' isn't '{ScreenRules.BuiltInPack}'");
         if (pack.Version <= haveVersion) return new(null, $"v{pack.Version}, have v{haveVersion}: up to date");
         if (pack.MinEngineVersion > ScreenRules.EngineVersion)
