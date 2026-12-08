@@ -1,9 +1,9 @@
 
   Folder access
-  C:\Users\muhammed\AppData\Local\Temp\kovan-osc-spike-ws
+  C:\Users\someuser\AppData\Local\Temp\kovan-osc-spike-ws
 
   Note: You’re in a subdirectory of a Git project. Trusting will apply to the repository root:
-  c:\users\muhammed\appdata\local\temp\kovan-osc-spike-ws
+  c:\users\someuser\appdata\local\temp\kovan-osc-spike-ws
 
   Trust this folder? Codex can read, edit, and run files here, subject to your permission settings. Folder settings can run
   code automatically, even without a model request. Continue only if you trust these files. Your trust decision will be
