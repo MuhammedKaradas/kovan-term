@@ -1,7 +1,9 @@
 # AGENTS.md
 
-Context and rules for AI coding agents (Claude Code, Codex, Gemini CLI…) working in this repo. Human contributors:
-the same rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Context and rules for any AI coding agent working in this repo, whatever model or provider runs it. This is the one
+source of truth: Codex, OpenCode, Cursor, GitHub Copilot and others read it directly; `CLAUDE.md`, `GEMINI.md` and
+`QWEN.md` only import it (`@AGENTS.md`). Change the rules here, never in those files. Human contributors: the same
+rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Project
 
@@ -27,9 +29,15 @@ dotnet test                         # unit tests (tests/KovanTerm.Tests)
 
 ### When running the app
 
-Follow the skills in `.agents/skills/` (the scripts they call are in `tools/`, documented in `CONTRIBUTING.md`):
-`throwaway-repro` for starting/driving the app and reproducing bugs, `perf-check` for before/after measurements,
-`pre-release-audit` before a release. The non-negotiables, in short:
+Read and follow the matching skill file before you start; they are plain Markdown, so any agent can use them even if
+it doesn't load skills by itself (the scripts they call are in `tools/`, documented in `CONTRIBUTING.md`):
+
+- [`.agents/skills/throwaway-repro/SKILL.md`](.agents/skills/throwaway-repro/SKILL.md): starting and driving the app,
+  reproducing bugs, taking screenshots.
+- [`.agents/skills/perf-check/SKILL.md`](.agents/skills/perf-check/SKILL.md): before/after smoothness and memory
+  measurements.
+- [`.agents/skills/pre-release-audit/SKILL.md`](.agents/skills/pre-release-audit/SKILL.md): before a release.
+The non-negotiables, in short:
 
 - **Always** set `KOVAN_DATA_DIR` to a folder under `%TEMP%`; never touch the user's `%APPDATA%\KovanTerm`.
 - **No real mouse/keyboard input** (SetCursorPos, mouse_event, SendInput): only UI Automation patterns and window
@@ -69,8 +77,8 @@ Environment variables:
 ## Rules
 
 - **Commit messages**: Conventional Commits, in **English**. Details and examples in `CONTRIBUTING.md`.
-  - **No attribution** in commits or PR descriptions: no `Co-Authored-By`, "Generated with Claude
-    Code" or similar lines.
+  - **No attribution** in commits or PR descriptions: no `Co-Authored-By`, "Generated with …" or
+    similar lines from any tool or model.
   - One line is enough for small changes; for changes that alter behavior or need justification,
     explain the *why* in the body.
 - Code comments, user-facing text and docs are in English. Turkish lives only in `README.tr.md`.
