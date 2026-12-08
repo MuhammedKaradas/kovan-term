@@ -66,6 +66,9 @@ public sealed class ScreenRules
     /// <summary>Files and rules that were skipped and why, for the status log: a user's typo shouldn't fail silently.</summary>
     public IReadOnlyList<string> Warnings { get; private init; } = [];
 
+    /// <summary>The version of each loaded pack, by name: <c>kovan</c> → 3.</summary>
+    public IReadOnlyDictionary<string, int> PackVersions { get; private init; } = new Dictionary<string, int>();
+
     /// <summary>
     /// The rules: the built-in pack, or a newer pack of the same name from <c>&lt;data dir&gt;\screen-rules\</c>; other
     /// packs in that folder are added; the user's file (same id replaces, new ids are added) wins over all of them.
@@ -113,7 +116,12 @@ public sealed class ScreenRules
             sources.Add($"user ({Path.GetFileName(userFile)})");
         }
         foreach (var w in warnings) Debug.WriteLine($"Screen rules: {w}");
-        return new ScreenRules(rules) { Sources = sources, Warnings = warnings };
+        return new ScreenRules(rules)
+        {
+            Sources = sources,
+            Warnings = warnings,
+            PackVersions = packs.Values.ToDictionary(p => p.Pack.Pack, p => p.Pack.Version, StringComparer.OrdinalIgnoreCase),
+        };
     }
 
     private static void AddOrReplace(List<ScreenRule> rules, IEnumerable<ScreenRule> add)

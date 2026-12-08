@@ -70,7 +70,9 @@ With the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/
 `KovanTerm-<version>-win-x64-small.zip` (~6 MB instead of ~62 MB) works the same.
 
 When it opens, Kovan asks GitHub whether a newer release exists and shows a button if one does; nothing is
-downloaded or installed for you. Turn it off in Settings → About.
+downloaded or installed for you. Turn it off in Settings → About. There you can also let Kovan fetch updated agent
+status rules between releases (off by default): a data file from this repository, not code
+([docs/screen-rules.md](docs/screen-rules.md#updates-between-releases)).
 
 Release builds also ask once whether to send crash reports and usage statistics; both are off unless you agree. A
 crash report has the error and versions only, with paths and names removed

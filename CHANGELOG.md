@@ -6,6 +6,13 @@ GitHub release notes, so write it for the people who download it.
 
 ## [Unreleased]
 
+### Added
+
+- OpenCode 1.x nodes show their status (working, needs you, waiting), read from OpenCode's screen.
+- Settings → About → **Get updated agent status rules between releases** (off by default): when an agent CLI changes
+  its prompts, the fix reaches you without waiting for a Kovan release. Only the reviewed rules file from this
+  repository, and only data.
+
 ## [0.1.0] - 2026-12-08
 
 The first release: AI coding agents side by side in real terminals on an infinite canvas, on Windows.

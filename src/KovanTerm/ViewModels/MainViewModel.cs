@@ -1124,11 +1124,43 @@ public partial class MainViewModel : ObservableObject
 
     // ---- Screen rules ----
 
-    private readonly ScreenRules _screenRules = LoadScreenRules();
+    // Replaced as a whole when a rule update is installed; readers take the reference once
+    private volatile ScreenRules _screenRules = LoadScreenRules();
 
-    private static ScreenRules LoadScreenRules()
+    /// <summary>Downloads the rule pack's text (<c>null</c> on failure); replaced in tests.</summary>
+    public Func<Task<string?>> FetchScreenRules { get; set; } = ScreenRuleUpdates.FetchAsync;
+
+    /// <summary>Where an updated <c>kovan</c> pack goes; replaced in tests.</summary>
+    public string ScreenRulePackFolder { get; set; } = Path.Combine(AppPaths.DataDirectory, "screen-rules");
+
+    private DateTime _lastScreenRuleCheck = DateTime.MinValue;
+
+    /// <summary>The <c>kovan</c> pack version in use: the built-in one or an installed update.</summary>
+    public int ScreenRulePackVersion => _screenRules.PackVersions.TryGetValue(ScreenRules.BuiltInPack, out var v) ? v : 0;
+
+    /// <summary>
+    /// If rule updates are turned on (off by default), fetches the repository's rule pack and, if it's newer and
+    /// valid, installs it and reloads the rules. At most once every 10 minutes, however often it's asked.
+    /// </summary>
+    public async Task UpdateScreenRulesAsync()
     {
-        var rules = ScreenRules.Load();
+        if (!Settings.UpdateScreenRules || DateTime.UtcNow - _lastScreenRuleCheck < TimeSpan.FromMinutes(10)) return;
+        _lastScreenRuleCheck = DateTime.UtcNow;
+        if (await FetchScreenRules() is not { } json)
+        {
+            StatusLog("screen rule update: couldn't fetch");
+            return;
+        }
+        var have = ScreenRulePackVersion;
+        var folder = ScreenRulePackFolder;
+        var result = await Task.Run(() => ScreenRuleUpdates.Install(json, have, folder));
+        StatusLog($"screen rule update: {result.Message}");
+        if (result.Installed != null) _screenRules = LoadScreenRules(folder);
+    }
+
+    private static ScreenRules LoadScreenRules(string? packFolder = null)
+    {
+        var rules = ScreenRules.Load(packFolder: packFolder);
         StatusLog($"screen rules: {string.Join(", ", rules.Sources)}");
         foreach (var warning in rules.Warnings) StatusLog($"screen rules: {warning}");
         return rules;

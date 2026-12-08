@@ -46,6 +46,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         OpenWebLinksInPreview = s.OpenWebLinksInPreview;
         StartAgentsOnOpen = s.StartAgentsOnOpen;
         CheckForUpdates = s.CheckForUpdates;
+        UpdateScreenRules = s.UpdateScreenRules;
         SendCrashReports = s.SendCrashReports == true;
         SendUsageStats = s.SendUsageStats == true;
         DictationModel = SpeechModel.Find(s.DictationModel).Name;
@@ -99,6 +100,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool OpenWebLinksInPreview { get; set; }
     [ObservableProperty] public partial bool StartAgentsOnOpen { get; set; }
     [ObservableProperty] public partial bool CheckForUpdates { get; set; }
+    [ObservableProperty] public partial bool UpdateScreenRules { get; set; }
     [ObservableProperty] public partial bool SendCrashReports { get; set; }
     [ObservableProperty] public partial bool SendUsageStats { get; set; }
 
@@ -152,6 +154,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnOpenWebLinksInPreviewChanged(bool value) => Save();
     partial void OnStartAgentsOnOpenChanged(bool value) => Save();
     partial void OnCheckForUpdatesChanged(bool value) => Save();
+    partial void OnUpdateScreenRulesChanged(bool value) => Save();
 
     partial void OnSendCrashReportsChanged(bool value)
     {
@@ -193,6 +196,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             OpenWebLinksInPreview = OpenWebLinksInPreview,
             StartAgentsOnOpen = StartAgentsOnOpen,
             CheckForUpdates = CheckForUpdates,
+            UpdateScreenRules = UpdateScreenRules,
             DictationModel = DictationModel,
             DictationLanguage = DictationLanguage,
         });
