@@ -23,7 +23,7 @@ $env:KOVAN_DATA_DIR = "$env:TEMP\kovan-dev"; dotnet run --project src/KovanTerm
 ```
 
 [docs/architecture.md](docs/architecture.md) explains how the app is put together; read its "Terminal layer"
-section before changing anything on the canvas. [CLAUDE.md](CLAUDE.md) lists the environment variables used for
+section before changing anything on the canvas. [AGENTS.md](AGENTS.md) lists the environment variables used for
 testing (`KOVAN_PERF_SELFTEST`, `KOVAN_STATUS_LOG`…).
 
 Looking for something to do? Issues labeled `good first issue` are a start; for anything bigger, comment on the issue
@@ -150,6 +150,7 @@ Closes #5
 
 ## Pull requests
 
+- Go through the "Before every commit" list in [AGENTS.md](AGENTS.md#before-every-commit); it applies to people too.
 - Fill in the PR template; for changes that affect smoothness, include before/after numbers from
   `KOVAN_PERF_SELFTEST` (see the [`perf-check`](.agents/skills/perf-check/SKILL.md) skill).
 - `dotnet build -c Release` must have no warnings and `dotnet test` must pass.

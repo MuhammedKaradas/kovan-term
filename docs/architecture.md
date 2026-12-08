@@ -98,7 +98,7 @@ and the line in `TerminalHost.CreateSurface`. Consequences of the current one:
      to the top-left corner. Cropping the whole control (not just the HWND) also keeps the snapshot
      from being stretched over the scrollbar. Live and frozen screenshots of clipped terminals are
      pixel-identical.
-   - Benchmark: `KOVAN_PERF_SELFTEST` (see CLAUDE.md). ~58 fps with 10 terminals, worst frame ~35 ms
+   - Benchmark: `KOVAN_PERF_SELFTEST` (see AGENTS.md). ~58 fps with 10 terminals, worst frame ~35 ms
      (~200 ms before the cache).
    - **Zoom snapping (#34):** the font size is whole (the control's `SetTheme` takes a `short`) and the renderer rounds
      the cell width and line height to whole pixels. Measured with Cascadia Code at 96 DPI, they are
