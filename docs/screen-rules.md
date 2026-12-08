@@ -61,7 +61,9 @@ match.
   or `question`, and `detail` is shown on the node ("Needs you · Trust this folder?").
 - `priority`: the highest priority rule that matches wins. No match means "no opinion".
 - `skip_state_update: true` (instead of `state`): the screen shows something that says nothing about the state, such as
-  a transcript viewer or a picker. The node keeps the state it had.
+  a transcript viewer or a picker. The node keeps the state it had. Claude Code's own views (the transcript on Ctrl+O,
+  `/model`, `/config`) don't need one: its window title keeps saying whether it works, and a skip rule would hide the
+  end of a turn that happens while the transcript is open. The tests check those screens against the title rules.
 
 A rule that can't be understood (an unknown field, a bad regex, an unknown region) is skipped, and so is a rule with
 only `not` / `none` (it would match nearly every screen); the rest of the file still loads. With `KOVAN_STATUS_LOG`,

@@ -43,6 +43,20 @@ public sealed class ScreenRulesTests : IDisposable
     public void Fixtures_MatchTheExpectedRule(string agent, string fixture, string? expectedRule) =>
         Assert.Equal(expectedRule, Rules.Match(agent, Fixture(fixture))?.Id);
 
+    // Screens Claude Code covers with its own views (captured from 2.1.337). Their text says nothing reliable about the
+    // state (the transcript hides the "esc to interrupt" footer, the model picker ends in "Esc to cancel"), so the
+    // window title decides, and a screen-only read must not claim a prompt is waiting.
+    [Theory]
+    [InlineData("claude-transcript-working", "⠂ Bees essay", "claude-title-working")]
+    [InlineData("claude-transcript-done", "✳ Bees essay", "claude-title-idle")]
+    [InlineData("claude-model-picker", "✳ Claude Code", "claude-title-idle")]
+    [InlineData("claude-settings", "✳ Claude Code", "claude-title-idle")]
+    public void ClaudeOverlays_FollowTheWindowTitle(string fixture, string title, string expectedRule)
+    {
+        Assert.Equal(expectedRule, Rules.Match("claude", Fixture(fixture), title)?.Id);
+        Assert.Null(Rules.Match("claude", Fixture(fixture)));
+    }
+
     [Fact]
     public void RulesOnlyApplyToTheirAgent()
     {
