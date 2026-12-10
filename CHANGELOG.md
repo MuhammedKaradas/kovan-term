@@ -6,6 +6,11 @@ GitHub release notes, so write it for the people who download it.
 
 ## [Unreleased]
 
+### Fixed
+
+- A frame could stall for 30 ms (up to a few hundred on a busy machine) during the first zoom or pan after opening:
+  the first garbage collection now runs while the canvas is idle (#170).
+
 ## [0.1.0] - 2026-12-08
 
 The first release: AI coding agents side by side in real terminals on an infinite canvas, on Windows.

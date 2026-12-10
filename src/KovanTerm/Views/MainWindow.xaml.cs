@@ -74,6 +74,14 @@ public partial class MainWindow : FluentWindow
             await Task.Delay(TimeSpan.FromSeconds(3));
             await _vm.PrivacyOnStartAsync();
         };
+        // The first gen0 collection promotes everything built at startup and takes ~30 ms (later ones ~1 ms); left
+        // to chance it lands in the first zoom or pan, and on a busy machine it stretched to 130-380 ms (#170).
+        // Do it once while nothing is moving.
+        ContentRendered += async (_, _) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5));
+            await Dispatcher.InvokeAsync(() => GC.Collect(0), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        };
         // A while after opening, so starting up isn't slowed by it
         ContentRendered += async (_, _) =>
         {

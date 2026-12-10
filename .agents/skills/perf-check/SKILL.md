@@ -35,7 +35,8 @@ templates and styles, timers, polling, background services or startup. When unsu
    ```
    Each run prints the `KOVAN_PERF_SELFTEST` log (also in `%TEMP%\kovan-test\perf-<tag>-<n>.txt`): per phase (zoom,
    pan, zoom again, zoom then snap) the snapshot-mode enter/exit times and `frames: N | avg … (~fps) | p95 … |
-   worst … | over 33 ms N`. Expected on a typical machine: ~59 fps, worst frame 33-45 ms.
+   worst … | over 33 ms N`, then `gc: gen0 … paused … ms` (garbage collections during the step) and
+   `slow frames:` for any frame over 100 ms. Expected on a typical machine: ~59 fps, worst frame 33-45 ms.
 5. **Memory**, 4 terminals: start the app with 4 cmd nodes, wait ~15 s, measure, close:
    ```powershell
    Import-Module .\tools\KovanTest.psm1

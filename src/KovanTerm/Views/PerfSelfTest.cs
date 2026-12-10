@@ -70,6 +70,9 @@ internal sealed class PerfSelfTest
         _lastFrame = TimeSpan.Zero;
         var done = new TaskCompletionSource();
         var i = 0;
+        // GC counters around the step: tells a garbage collection apart from other stalls when a frame is slow (#170)
+        int gen0 = GC.CollectionCount(0), gen1 = GC.CollectionCount(1), gen2 = GC.CollectionCount(2);
+        var gcPause = GC.GetTotalPauseDuration();
         EventHandler onFrame = (_, e) =>
         {
             // RenderingTime can fire more than once for the same frame
@@ -85,6 +88,10 @@ internal sealed class PerfSelfTest
         var sorted = _frameGapsMs.Order().ToList();
         if (sorted.Count > 0)
             _log.AppendLine($"frames: {sorted.Count} | avg {sorted.Average():F1} ms (~{1000 / sorted.Average():F0} fps) | p95 {sorted[(int)(sorted.Count * 0.95)]:F1} ms | worst {sorted[^1]:F1} ms | over 33 ms {sorted.Count(g => g > 33)}");
+        _log.AppendLine($"gc: gen0 {GC.CollectionCount(0) - gen0}, gen1 {GC.CollectionCount(1) - gen1}, gen2 {GC.CollectionCount(2) - gen2}, paused {(GC.GetTotalPauseDuration() - gcPause).TotalMilliseconds:F1} ms");
+        var slow = _frameGapsMs.Select((gap, frame) => (gap, frame)).Where(f => f.gap > 100).ToList();
+        if (slow.Count > 0)
+            _log.AppendLine("slow frames: " + string.Join(", ", slow.Select(f => $"#{f.frame} {f.gap:F0} ms")));
         // Wait for things to settle so leaving snapshot mode is measured too
         await Task.Delay(settleMs);
     }
