@@ -56,7 +56,7 @@ match.
 ```
 
 - `pack` defaults to the file name; `version` to 0; `min_engine_version` to 1.
-- `agent`: `claude`, `codex`, `gemini`, `cursor`, `antigravity`, `qwen`, `opencode` (from the program's name).
+- `agent`: `claude`, `codex`, `gemini`, `cursor`, `antigravity`, `qwen`, `opencode`, `copilot` (from the program's name).
 - `state`: `blocked`, `working` or `idle`. For `blocked`, `kind` is `permission` (Allow/Deny can answer it), `trust`
   or `question`, and `detail` is shown on the node ("Needs you · Trust this folder?").
 - `priority`: the highest priority rule that matches wins. No match means "no opinion".

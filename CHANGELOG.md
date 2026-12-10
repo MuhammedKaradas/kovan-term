@@ -6,6 +6,11 @@ GitHub release notes, so write it for the people who download it.
 
 ## [Unreleased]
 
+### Added
+
+- A GitHub Copilot CLI profile. Copilot already reported working / needs you / done to Kovan; now its node also keeps
+  its conversation across restarts, and its folder trust prompt shows as needs you (#172).
+
 ### Fixed
 
 - A frame could stall for 30 ms (up to a few hundred on a busy machine) during the first zoom or pan after opening:

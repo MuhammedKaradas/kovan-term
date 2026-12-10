@@ -1,7 +1,7 @@
 {
   "//": "Screen rules: an agent's state read from its terminal screen and window title, for prompts that send no hook or status report. Syntax: docs/screen-rules.md. The highest priority match wins; no match means 'no opinion'. Each rule has captured screens in tests/KovanTerm.Tests/ScreenFixtures. Bump 'version' with every change; a newer 'kovan' pack in the screen-rules folder of Kovan's data folder replaces this one, and screen-rules.json in Kovan's data folder overrides rules by id.",
   "pack": "kovan",
-  "version": 3,
+  "version": 4,
   "min_engine_version": 2,
   "rules": [
     {
@@ -88,6 +88,15 @@
       "state": "idle",
       "priority": 10,
       "any": ["ask codex to do anything"]
+    },
+    {
+      "id": "copilot-trust",
+      "agent": "copilot",
+      "state": "blocked",
+      "kind": "trust",
+      "detail": "Trust this folder?",
+      "priority": 90,
+      "all": ["do you trust the files in this folder?", "yes, and remember this folder"]
     },
     {
       "id": "gemini-trust",

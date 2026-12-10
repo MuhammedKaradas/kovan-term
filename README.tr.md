@@ -25,7 +25,7 @@ Terminal'in GPU hızlandırmalı terminal bileşeniyle, düşük kaynak tüketim
 
 - Kaydırılıp yakınlaştırılabilen sonsuz tuval
 - Tuval üzerinde sürüklenip boyutlandırılabilen gerçek terminaller
-- Profiller: PowerShell, cmd, Claude Code (DeepSeek ya da yerel Ollama ile de), Codex, Antigravity, Cursor CLI, OpenCode, Qwen Code, Gemini CLI + kendi profillerin ([docs/profiles.md](docs/profiles.md))
+- Profiller: PowerShell, cmd, Claude Code (DeepSeek ya da yerel Ollama ile de), Codex, Antigravity, Cursor CLI, OpenCode, Qwen Code, GitHub Copilot CLI, Gemini CLI + kendi profillerin ([docs/profiles.md](docs/profiles.md))
 - Çalışma dizini seçimi, tuvalde sağ tıkla "Burada yeni terminal"
 - Tek bir istemi birden çok ajana aynı anda gönder; ör. aynı görevde Claude Code, Codex ve Antigravity'yi karşılaştır
 - Ajanlar odağını almadan yanlarında yardımcı bir terminal açabilir (geliştirme sunucusu, test), diğer terminalleri okuyabilir ve bir çıktıyı ya da başka bir ajanı bekleyebilir ([docs/agent-node-tools.md](docs/agent-node-tools.md))

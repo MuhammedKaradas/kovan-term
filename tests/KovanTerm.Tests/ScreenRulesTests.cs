@@ -32,6 +32,10 @@ public sealed class ScreenRulesTests : IDisposable
     [InlineData("codex", "codex-approval", "codex-approval")]
     [InlineData("codex", "codex-approval-2", "codex-approval")]
     [InlineData("codex", "codex-working", "codex-working")] // also shows the idle placeholder: working wins
+    [InlineData("copilot", "copilot-trust", "copilot-trust")]
+    [InlineData("copilot", "copilot-permission", null)] // Copilot reports it over OSC 7501
+    [InlineData("copilot", "copilot-working", null)]
+    [InlineData("copilot", "copilot-idle", null)]
     [InlineData("gemini", "gemini-trust", "gemini-trust")]
     [InlineData("gemini", "gemini-permission", "gemini-permission")]
     [InlineData("gemini", "gemini-working", "gemini-working")]

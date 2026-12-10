@@ -1466,6 +1466,7 @@ public partial class MainViewModel : ObservableObject
         }
         // Codex reaches the same agent mesh through a config override
         else if (agent == "codex" && _hooks != null) extra.Add(_hooks.CodexMcpArguments(nodeId));
+        else if (agent == "copilot" && sessionId != null) extra.Add(CopilotSessions.Arguments(sessionId, arguments));
         else if (agent == "qwen" && sessionId != null) extra.Add(_qwenSessions.Arguments(sessionId, arguments));
         else if (agent == "antigravity" && sessionId != null) extra.Add(AntigravityConversations.Arguments(sessionId, arguments));
         else if (agent == "cursor" && sessionId != null) extra.Add(CursorChats.Arguments(sessionId, arguments));
@@ -1529,7 +1530,7 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>Agents whose conversation gets the node's id up front and is resumed with it: Claude Code, and Qwen Code on Windows.</summary>
     private static bool PinsConversation(TerminalProfile profile, string resolvedPath) =>
-        IsClaude(profile, resolvedPath) || (!profile.Wsl && ScreenRules.AgentOfExecutable(resolvedPath) == "qwen");
+        IsClaude(profile, resolvedPath) || (!profile.Wsl && ScreenRules.AgentOfExecutable(resolvedPath) is "qwen" or "copilot");
 
     private readonly QwenSessions _qwenSessions = new();
 

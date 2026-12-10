@@ -75,6 +75,8 @@ public sealed class ProfileStore
         // Both report their status over OSC 7501 (OpenCode from version 2 on); Qwen Code also resumes its conversation
         new() { Id = "opencode", Name = "OpenCode", Executable = "opencode", Color = "#FAB283" },
         new() { Id = "qwen", Name = "Qwen Code", Executable = "qwen", Color = "#615CED" },
+        // Reports its status over OSC 7501 and keeps its conversation (--session-id)
+        new() { Id = "copilot", Name = "GitHub Copilot CLI", Executable = "copilot", Color = "#8957E5" },
         new()
         {
             Id = "antigravity", Name = "Antigravity", Executable = "agy", Color = "#3B82F6",

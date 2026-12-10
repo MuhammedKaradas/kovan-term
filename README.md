@@ -25,7 +25,7 @@ about 3.5× less than an xterm.js-in-WebView2 equivalent
 
 - Infinite canvas you can pan and zoom
 - Real terminals as draggable, resizable nodes on the canvas
-- Profiles: PowerShell, cmd, Claude Code (also on DeepSeek or a local Ollama), Codex, Antigravity, Cursor CLI, OpenCode, Qwen Code, Gemini CLI, plus your own ([docs/profiles.md](docs/profiles.md))
+- Profiles: PowerShell, cmd, Claude Code (also on DeepSeek or a local Ollama), Codex, Antigravity, Cursor CLI, OpenCode, Qwen Code, GitHub Copilot CLI, Gemini CLI, plus your own ([docs/profiles.md](docs/profiles.md))
 - WSL: a shell, Claude Code, Codex and Antigravity for each installed distro, started in a Linux directory
 - Pick a working directory; right-click the canvas for "New terminal here"
 - Send one prompt to several agents at once, e.g. to compare Claude Code, Codex and Antigravity on the same task

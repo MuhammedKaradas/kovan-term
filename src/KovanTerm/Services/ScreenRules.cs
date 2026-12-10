@@ -265,6 +265,7 @@ public sealed class ScreenRules
             "agy" => "antigravity",
             "qwen" => "qwen",
             "opencode" => "opencode",
+            "copilot" => "copilot",
             _ => null,
         };
     }
