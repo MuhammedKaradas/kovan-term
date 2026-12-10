@@ -25,7 +25,6 @@ a task board and file leases between agents), and the Changes panel.
 | [#103](https://github.com/MuhammedKaradas/kovan-term/issues/103) | Fix what manual testing finds |
 | [#106](https://github.com/MuhammedKaradas/kovan-term/issues/106) | Distribution: winget (submitted), signed releases (SignPath Foundation, applied), maybe the Microsoft Store |
 | [#172](https://github.com/MuhammedKaradas/kovan-term/issues/172) | Status for more agents (Amp, Cline, Copilot CLI…) from their screens |
-| [#170](https://github.com/MuhammedKaradas/kovan-term/issues/170) | An occasional slow frame while zooming |
 | [#158](https://github.com/MuhammedKaradas/kovan-term/issues/158) | Research: keep terminals running in a background process, so an update or a crash doesn't end agents' work |
 
 ## Why this order
