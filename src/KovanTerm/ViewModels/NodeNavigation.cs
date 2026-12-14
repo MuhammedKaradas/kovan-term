@@ -42,6 +42,22 @@ public static class NodeNavigation
         return order[(index + step + order.Count) % order.Count];
     }
 
+    /// <summary>
+    /// The waiting node to visit after <paramref name="last"/>: whoever has waited longest first, wrapping around, so
+    /// repeated calls go through all of them and an agent that just started waiting doesn't jump the queue.
+    /// </summary>
+    public static T? NextWaiting<T>(IEnumerable<T> waiting, Func<T, DateTime> since, T? last) where T : class
+    {
+        var order = waiting.OrderBy(since).ToList();
+        if (order.Count == 0) return null;
+        var index = last == null ? -1 : IndexOf(order, last);
+        return order[(index + 1) % order.Count];
+    }
+
+    /// <summary>The node closest to <paramref name="from"/> (centre to centre), e.g. to carry on with after it closes.</summary>
+    public static T? Nearest<T>(IEnumerable<T> nodes, Func<T, Rect> bounds, Rect from) where T : class =>
+        nodes.MinBy(n => (Center(bounds(n)) - Center(from)).LengthSquared);
+
     private static int IndexOf<T>(IReadOnlyList<T> list, T item)
     {
         for (var i = 0; i < list.Count; i++)

@@ -432,7 +432,14 @@ public partial class TerminalNodeViewModel : ObservableObject
         _ => 3,
     };
 
-    partial void OnStatusChanged(NodeStatus value) => OnPropertyChanged(nameof(StatusOrder));
+    /// <summary>When the node last started waiting for the user; "go to waiting" visits the longest wait first.</summary>
+    public DateTime WaitingSince { get; private set; }
+
+    partial void OnStatusChanged(NodeStatus value)
+    {
+        if (value == NodeStatus.Waiting) WaitingSince = DateTime.UtcNow;
+        OnPropertyChanged(nameof(StatusOrder));
+    }
 
     /// <summary>
     /// Panel order of the node's folder group: its busiest node's <see cref="StatusOrder"/>, so projects with something

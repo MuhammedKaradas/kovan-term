@@ -24,6 +24,30 @@ public sealed class NavigationAndShortcutTests
     }
 
     [Fact]
+    public void NextWaiting_LongestWaitFirst_ThenTheOneAfterTheLastVisited()
+    {
+        var start = new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc);
+        var since = new Dictionary<N, DateTime> { [A] = start.AddMinutes(5), [B] = start.AddMinutes(9), [C] = start };
+        N[] waiting = [A, B, C];
+
+        Assert.Same(C, NodeNavigation.NextWaiting(waiting, n => since[n], null));
+        Assert.Same(A, NodeNavigation.NextWaiting(waiting, n => since[n], C));
+        Assert.Same(B, NodeNavigation.NextWaiting(waiting, n => since[n], A));
+        Assert.Same(C, NodeNavigation.NextWaiting(waiting, n => since[n], B)); // wraps
+        // The last one visited was answered and isn't waiting any more: start over with the longest wait
+        Assert.Same(A, NodeNavigation.NextWaiting([A, B], n => since[n], C));
+        Assert.Null(NodeNavigation.NextWaiting(Array.Empty<N>(), n => since[n], A));
+    }
+
+    [Fact]
+    public void Nearest_IsTheClosestCentre()
+    {
+        Assert.Same(E, NodeNavigation.Nearest([B, C, E], n => n.Bounds, D.Bounds));
+        Assert.Same(A, NodeNavigation.Nearest([A, C], n => n.Bounds, B.Bounds));
+        Assert.Null(NodeNavigation.Nearest(Array.Empty<N>(), n => n.Bounds, B.Bounds));
+    }
+
+    [Fact]
     public void Next_ForwardAndBackward_WrapsAround()
     {
         Assert.Same(A, NodeNavigation.Next(All, n => n.Bounds, B, forward: true, default));

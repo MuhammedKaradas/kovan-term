@@ -10,6 +10,13 @@ GitHub release notes, so write it for the people who download it.
 
 - A GitHub Copilot CLI profile. Copilot already reported working / needs you / done to Kovan; now its node also keeps
   its conversation across restarts, and its folder trust prompt shows as needs you (#172).
+- Codex shows as needs you when it has queued questions for you above its prompt box; it reported nothing for them, so
+  the node kept saying working or idle.
+
+### Changed
+
+- "N waiting" goes to the agent that has waited longest first, instead of the top-left one.
+- Closing the current terminal makes the nearest one current, so the Changes panel keeps showing something.
 
 ### Fixed
 

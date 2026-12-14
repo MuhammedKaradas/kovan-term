@@ -330,7 +330,9 @@ public partial class MainViewModel : ObservableObject
         _hooks?.Remove(node.Id);
         _usage.Remove(node);
         _pullRequestChecked.Remove(node);
-        if (CurrentNode == node) CurrentNode = null;
+        // Carry on with the terminal next to the one closed, so the Changes panel doesn't go empty
+        if (CurrentNode == node)
+            CurrentNode = NodeNavigation.Nearest(Nodes.Where(n => n.IsTerminal && n.WorkspaceId == node.WorkspaceId), n => n.Bounds, node.Bounds);
 
         // After the node is gone: its shell must not hold the folder any more
         if (deleteWorktree && node.Worktree is { } worktree && (await GitWorktrees.RemoveAsync(worktree)).Error is { } error)
@@ -946,16 +948,15 @@ public partial class MainViewModel : ObservableObject
         _ = RefreshPullRequestAsync(node);
     }
 
-    /// <summary>Goes to the next node waiting for the user, in reading order after the last one visited.</summary>
+    /// <summary>
+    /// Goes to the next node waiting for the user, on any workspace: the one that has waited longest first, then the
+    /// one after the last one visited.
+    /// </summary>
     [RelayCommand]
     private void GoToWaiting()
     {
-        // This workspace's first, then the others' in tab order
-        var waiting = Workspaces.OrderBy(w => w == ActiveWorkspace ? 0 : 1)
-            .SelectMany(w => NodeNavigation.ReadingOrder(Nodes.Where(n => n.Status == NodeStatus.Waiting && n.WorkspaceId == w.Id), n => n.Bounds))
-            .ToList();
-        if (waiting.Count == 0) return;
-        var next = waiting.SkipWhile(n => n != _lastWaitingVisited).Skip(1).FirstOrDefault() ?? waiting[0];
+        if (NodeNavigation.NextWaiting(Nodes.Where(n => n.Status == NodeStatus.Waiting), n => n.WaitingSince, _lastWaitingVisited) is not { } next)
+            return;
         _lastWaitingVisited = next;
         GoTo(next);
     }
