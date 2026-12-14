@@ -1,7 +1,7 @@
 {
   "//": "Screen rules: an agent's state read from its terminal screen and window title, for prompts that send no hook or status report. Syntax: docs/screen-rules.md. The highest priority match wins; no match means 'no opinion'. Each rule has captured screens in tests/KovanTerm.Tests/ScreenFixtures. Bump 'version' with every change; a newer 'kovan' pack in the screen-rules folder of Kovan's data folder replaces this one, and screen-rules.json in Kovan's data folder overrides rules by id.",
   "pack": "kovan",
-  "version": 4,
+  "version": 5,
   "min_engine_version": 2,
   "rules": [
     {
@@ -74,6 +74,18 @@
       "priority": 80,
       "any": ["would you like to run the following command?", "would you like to make the following edits?"],
       "all": ["press enter to confirm"]
+    },
+    {
+      "//": "Questions Codex asks while it works are queued above the prompt box ('? 2 questions', 'shift+← to answer'); it reports nothing for them and the box below still reads idle or working",
+      "id": "codex-queued-questions",
+      "agent": "codex",
+      "state": "blocked",
+      "kind": "question",
+      "detail": "Questions to answer",
+      "priority": 85,
+      "lines": 12,
+      "line_regex": "^\\s*\\?\\s+\\d+\\s+questions?\\s*$",
+      "contains": "to answer"
     },
     {
       "id": "codex-working",

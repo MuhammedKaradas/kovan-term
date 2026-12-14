@@ -32,6 +32,8 @@ public sealed class ScreenRulesTests : IDisposable
     [InlineData("codex", "codex-approval", "codex-approval")]
     [InlineData("codex", "codex-approval-2", "codex-approval")]
     [InlineData("codex", "codex-working", "codex-working")] // also shows the idle placeholder: working wins
+    [InlineData("codex", "codex-queued-questions", "codex-queued-questions")] // above "esc to interrupt": the questions win
+    [InlineData("codex", "codex-queued-message", "codex-working")] // the user's own queued message that says the same
     [InlineData("copilot", "copilot-trust", "copilot-trust")]
     [InlineData("copilot", "copilot-permission", null)] // Copilot reports it over OSC 7501
     [InlineData("copilot", "copilot-working", null)]
