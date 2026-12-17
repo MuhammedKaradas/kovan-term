@@ -203,8 +203,9 @@ public partial class NewTerminalViewModel : ObservableObject
     }
 
     /// <summary>When switching between Windows and WSL profiles, swaps in a directory of the matching kind.</summary>
-    partial void OnSelectedProfileChanged(ProfileOptionViewModel? value)
+    partial void OnSelectedProfileChanged(ProfileOptionViewModel? oldValue, ProfileOptionViewModel? newValue)
     {
+        var value = newValue;
         OnPropertyChanged(nameof(IsWsl));
         OnPropertyChanged(nameof(IsRemote));
         OnPropertyChanged(nameof(RemoteNote));
@@ -223,12 +224,16 @@ public partial class NewTerminalViewModel : ObservableObject
         if (value == null || string.IsNullOrWhiteSpace(WorkingDirectory)) return;
         var wantLinux = value.Profile.Wsl || value.Profile.Ssh != null;
         // A distro's folder isn't one on another machine: a remote profile starts from the home folder there
+        // (kept when the profile before was on the same machine: Claude Code, then Codex, in one folder)
         if (value.Profile.Ssh != null)
         {
-            WorkingDirectory = WslLauncher.HomeDirectory;
+            if (oldValue?.Profile.Ssh != value.Profile.Ssh || !WslLauncher.IsLinuxPath(WorkingDirectory))
+                WorkingDirectory = WslLauncher.HomeDirectory;
             return;
         }
-        if (WslLauncher.IsLinuxPath(WorkingDirectory) == wantLinux) return;
+        // Coming from another machine: its folder isn't one of this computer or of a distro, whatever it looks like
+        var fromRemote = oldValue?.Profile.Ssh != null;
+        if (!fromRemote && WslLauncher.IsLinuxPath(WorkingDirectory) == wantLinux) return;
         if (!wantLinux)
         {
             WorkingDirectory = RecentDirectories.FirstOrDefault(d => !WslLauncher.IsLinuxPath(d))

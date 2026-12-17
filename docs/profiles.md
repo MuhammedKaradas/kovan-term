@@ -62,7 +62,8 @@ the dialog swaps in a recent directory of the matching kind.
 (`<name>` in lower case, other characters as `-`.) A profile of your own runs on a machine with `"ssh": "<what ssh
 is given>"`; its `executable` and `arguments` are then a command on that machine.
 
-- **What you need:** Windows' OpenSSH client (`ssh.exe`, part of Windows), and `tmux` on the machine. Kovan stores no
+- **What you need:** Windows' OpenSSH client (`ssh.exe`, part of Windows), and `tmux` on the machine. Your login
+  shell there has to be a POSIX one (bash, zsh, sh…): the start script isn't written for fish or csh. Kovan stores no
   password and no key: `ssh` uses your config, keys and agent, and asks in the node's terminal when it has to (a
   passphrase, a new host key). Log in with a key; a password would be asked for at every start.
 - **It keeps running:** the program runs in a tmux session on the machine (`tmux -L kovan`, session `kovan-<node id>`,

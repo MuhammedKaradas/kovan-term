@@ -201,6 +201,32 @@ public sealed class SshMachinesTests : IDisposable
         Assert.Equal(@"C:\src", vm.WorkingDirectory);
     }
 
+    [Fact]
+    public void Dialog_TheFolderStaysOnTheSameMachine_AndGoesWhenLeavingIt()
+    {
+        ProfileOptionViewModel Remote(string id, string exe, string machine) =>
+            new(new TerminalProfile { Id = id, Name = id, Executable = exe, Ssh = machine }, Ssh);
+        var local = new ProfileOptionViewModel(new TerminalProfile { Id = "cmd", Name = "cmd", Executable = "cmd" }, @"C:\bin\cmd.exe");
+        var claude = Remote("claude-ssh-b", "claude", "buildbox");
+        var codex = Remote("codex-ssh-b", "codex", "buildbox");
+        var other = Remote("claude-ssh-g", "claude", "gpu");
+        var vm = new NewTerminalViewModel(new Dialogs(), [local, claude, codex, other], [Path.GetTempPath()]);
+
+        vm.SelectedProfile = claude;
+        vm.WorkingDirectory = "/srv/app";
+
+        vm.SelectedProfile = codex;
+        Assert.Equal("/srv/app", vm.WorkingDirectory);
+
+        vm.SelectedProfile = other;
+        Assert.Equal("~", vm.WorkingDirectory);
+
+        vm.WorkingDirectory = "/srv/elsewhere";
+        vm.SelectedProfile = local;
+        Assert.Equal(Path.GetTempPath(), vm.WorkingDirectory);
+        Assert.True(vm.ConfirmCommand.CanExecute(null));
+    }
+
     // ---- Settings ----
 
     [Fact]
@@ -259,6 +285,20 @@ public sealed class SshMachinesTests : IDisposable
         // Nothing of this computer: no hook settings file, no mesh config
         Assert.DoesNotContain("--settings", remote);
         Assert.DoesNotContain("--mcp-config", remote);
+    }
+
+    [Fact]
+    public void ANodeWhoseMachineLeftSettings_StillKnowsWhereItsSessionIs()
+    {
+        var vm = CreateViewModel(new WorkspaceState { Nodes = [Saved("ssh-buildbox")] });
+        var state = vm.Nodes.Single().ToState();
+        Assert.Equal("buildbox", state.Ssh);
+
+        // No profile any more: the saved command line runs, and closing still asks about the session on that machine
+        var orphan = TerminalNodeViewModel.FromState(state with { ProfileId = "ssh-gone" });
+        Assert.True(orphan.IsRemote);
+        Assert.Equal("buildbox", orphan.SshDestination);
+        Assert.False(TerminalNodeViewModel.FromState(state with { Ssh = "-oProxyCommand=x" }).IsRemote);
     }
 
     [Fact]

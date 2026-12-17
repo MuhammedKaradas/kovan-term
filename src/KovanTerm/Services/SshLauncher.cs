@@ -93,9 +93,10 @@ public sealed class SshLauncher
             psi.ArgumentList.Add(config);
         }
         foreach (var a in new[] { "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", destination, command }) psi.ArgumentList.Add(a);
+        Process? p = null;
         try
         {
-            using var p = Process.Start(psi)!;
+            p = Process.Start(psi)!;
             p.StandardInput.Close();
             var output = p.StandardOutput.ReadToEndAsync();
             _ = p.StandardError.ReadToEndAsync();
@@ -106,7 +107,14 @@ public sealed class SshLauncher
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or OperationCanceledException or InvalidOperationException)
         {
             Debug.WriteLine($"ssh {destination} {command} failed: {ex.Message}");
+            // Timed out: don't leave it waiting on a machine that doesn't answer
+            try { if (p is { HasExited: false }) p.Kill(entireProcessTree: true); }
+            catch (Exception kill) when (kill is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             return "";
+        }
+        finally
+        {
+            p?.Dispose();
         }
     }
 }

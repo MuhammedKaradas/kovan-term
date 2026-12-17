@@ -528,6 +528,7 @@ public partial class TerminalNodeViewModel : ObservableObject
         Color = Color,
         WorkingDirectory = WorkingDirectory,
         Wsl = IsWsl,
+        Ssh = SshDestination,
         Persistent = IsPersistent,
         ReportedResume = ReportedAgent.Resume,
         OpenedBy = OpenedBy,
@@ -543,7 +544,7 @@ public partial class TerminalNodeViewModel : ObservableObject
     {
         AgentExecutable = profile is { Wsl: true } or { Ssh: not null } ? profile.Executable : null,
         Distro = profile is { Wsl: true, Distro.Length: > 0 } ? profile.Distro : null,
-        SshDestination = profile?.Ssh,
+        SshDestination = profile != null ? profile.Ssh : s.Ssh is { } ssh && SshMachine.IsValidDestination(ssh) ? ssh : null,
         ExtraEnvironment = profile?.Environment,
         Id = s.Id,
         WorkspaceId = s.WorkspaceId ?? Guid.Empty,
