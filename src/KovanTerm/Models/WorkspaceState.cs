@@ -62,6 +62,8 @@ public sealed record NodeState
     public string? Color { get; init; }
     public string? WorkingDirectory { get; init; }
     public bool Wsl { get; init; }
+    /// <summary>The machine a remote node runs on, as ssh is given it; kept so the node still knows after its profile is gone.</summary>
+    public string? Ssh { get; init; }
     /// <summary>Runs in tmux session <c>kovan-&lt;id&gt;</c> inside WSL, which outlives the terminal.</summary>
     public bool Persistent { get; init; }
     /// <summary>

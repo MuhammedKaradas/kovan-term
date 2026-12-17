@@ -48,6 +48,36 @@ slow, so keep repos inside the distro. **Browse…** opens the distro's files (`
 and turns the picked folder back into a Linux path. When you switch between Windows and WSL profiles,
 the dialog swaps in a recent directory of the matching kind.
 
+## Machines reached over SSH
+
+**Settings → Other machines (SSH)** takes one machine per line: what you would type after `ssh` (a host from your
+`~/.ssh/config`, `user@host`, `ssh://user@host:2222`), or `name = that`. Each machine gets three profiles:
+
+| Id | Name | Runs |
+|---|---|---|
+| `ssh-<name>` | `<name> (SSH)` | the machine's login shell |
+| `claude-ssh-<name>` | `Claude Code (<name>)` | `claude` on the machine |
+| `codex-ssh-<name>` | `Codex (<name>)` | `codex` on the machine |
+
+(`<name>` in lower case, other characters as `-`.) A profile of your own runs on a machine with `"ssh": "<what ssh
+is given>"`; its `executable` and `arguments` are then a command on that machine.
+
+- **What you need:** Windows' OpenSSH client (`ssh.exe`, part of Windows), and `tmux` on the machine. Your login
+  shell there has to be a POSIX one (bash, zsh, sh…): the start script isn't written for fish or csh. Kovan stores no
+  password and no key: `ssh` uses your config, keys and agent, and asks in the node's terminal when it has to (a
+  passphrase, a new host key). Log in with a key; a password would be asked for at every start.
+- **It keeps running:** the program runs in a tmux session on the machine (`tmux -L kovan`, session `kovan-<node id>`,
+  no status bar, no prefix key). A dropped connection, a sleeping laptop or closing Kovan doesn't stop it; the node
+  attaches to it again the next time it starts. Closing the node asks whether to stop the session or leave it
+  running. Without tmux the program still runs, and stops with the terminal.
+- **The working directory** is a folder on that machine: `~` or a path that starts with `/`. Kovan can't check or
+  browse it from here.
+- **Status** is read from the terminal: screen rules and the window title, which tmux passes on. Claude Code keeps
+  its conversation across restarts.
+- **Not there yet:** reconnecting on its own after the connection drops (close the node, leave the session running
+  and open it again), the Changes panel, the title and context size from the conversation, the agent mesh,
+  permission-free starts, and a profile's `environment`.
+
 Commands run in an interactive login shell (`$SHELL -lic`), so `PATH` entries from `~/.profile` and
 `~/.bashrc` (`~/.local/bin`, nvm…) apply and the Linux CLI is used rather than the Windows one WSL
 appends to `PATH`. If the command isn't found, the terminal says so; after the command exits, a login

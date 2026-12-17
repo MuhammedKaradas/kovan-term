@@ -109,6 +109,13 @@ public partial class ChangesViewModel : ObservableObject
             Message = Node == null ? "Select a terminal to see its changes." : "This terminal has no working folder.";
             return;
         }
+        if (Node.IsRemote)
+        {
+            Files.Clear();
+            DiffLines = [];
+            Message = "Changes aren't shown yet for a terminal on another machine.";
+            return;
+        }
         if (Node.IsWsl && Services.WslLauncher.IsLinuxPath(dir))
         {
             // As \\wsl.localhost\<distro>\…, git runs inside the distro (GitRunner); ~ and the default distro have no such name

@@ -76,6 +76,8 @@ public sealed record AppSettings
     public bool MeshReadAnyTerminal { get; init; }
     /// <summary>How many terminals one agent may have open at once.</summary>
     public int MeshMaxOpenNodes { get; init; } = Services.Mesh.MeshNodePolicy.DefaultMaxOpenNodes;
+    /// <summary>Machines reached over SSH; each gets a shell, a Claude Code and a Codex profile (<see cref="Services.ProfileStore.SshDefaults"/>).</summary>
+    public List<SshMachine> SshMachines { get; init; } = [];
     /// <summary>Windows doesn't go to sleep on its own while an agent is working.</summary>
     public bool KeepAwakeWhileWorking { get; init; } = true;
     /// <summary>Send crash reports (<see cref="Services.CrashReports"/>); <c>null</c> until the user is asked.</summary>
