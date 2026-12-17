@@ -12,8 +12,15 @@ public sealed class ProfileOptionViewModel(TerminalProfile profile, string? reso
     public string? ResolvedPath { get; } = resolvedPath;
     public bool IsAvailable => ResolvedPath != null;
     public string Name => Profile.Name;
-    public string Detail => Profile.Wsl ? WslDetail
+    public string Detail => Profile.Ssh is { } machine
+            ? IsAvailable ? $"SSH · {machine} · {(string.IsNullOrWhiteSpace(Profile.Executable) ? "login shell" : Profile.Executable)}"
+            : SshUnavailable(machine)
+        : Profile.Wsl ? WslDetail
         : IsAvailable ? ResolvedPath! : $"'{Profile.Executable}' not found (not on PATH)";
+
+    private static string SshUnavailable(string machine) => SshMachine.IsValidDestination(machine)
+        ? "ssh.exe not found (Windows' OpenSSH client isn't installed)"
+        : $"'{machine}' isn't something ssh can connect to";
 
     private string WslDetail
     {

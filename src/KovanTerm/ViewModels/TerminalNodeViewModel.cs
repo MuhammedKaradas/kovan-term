@@ -101,9 +101,10 @@ public partial class TerminalNodeViewModel : ObservableObject
     public string StartupCommandLine => Services.EnvironmentLauncher.Wrap(LaunchCommandLine ?? CommandLine, LaunchEnvironment, IsWsl);
 
     // Wrapped anyway, so the node's id comes along for agents' reports (WSL nodes export it themselves)
-    private IReadOnlyDictionary<string, string>? LaunchEnvironment => ExtraEnvironment is { Count: > 0 } env && !IsWsl
+    private IReadOnlyDictionary<string, string>? LaunchEnvironment => ExtraEnvironment is { Count: > 0 } env && !IsWsl && !IsRemote
         ? new Dictionary<string, string>(env) { [AgentEnvironment.NodeIdVar] = Id.ToString("D") }
-        : ExtraEnvironment;
+        // On another machine the variables would only reach ssh.exe here, not the program there
+        : IsRemote ? null : ExtraEnvironment;
     /// <summary>The profile's environment variables (<see cref="TerminalProfile.Environment"/>); not persisted.</summary>
     public IReadOnlyDictionary<string, string>? ExtraEnvironment { get; init; }
     /// <summary>The model picked in the New terminal dialog (Ollama); saved, and set again on every start.</summary>
@@ -122,7 +123,7 @@ public partial class TerminalNodeViewModel : ObservableObject
     public bool IsOpenedByAgent => OpenedBy != null;
     public string? OpenedByText => OpenedByName is { } name ? $"Opened by {name}" : OpenedBy != null ? "Opened by an agent" : null;
     /// <summary>Directory the process starts in on Windows; WSL nodes start in the user folder and change directory themselves.</summary>
-    public string? ProcessDirectory => IsWsl ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : WorkingDirectory;
+    public string? ProcessDirectory => IsWsl || IsRemote ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : WorkingDirectory;
 
     /// <summary>
     /// A WSL node waits for its distro to boot before the terminal starts (see <see cref="Services.WslLauncher.StartDistroAsync"/>);
@@ -274,6 +275,12 @@ public partial class TerminalNodeViewModel : ObservableObject
 
     /// <summary>A WSL node's distro (<c>null</c>: the default one); turns the agent's Linux paths into Windows ones.</summary>
     public string? Distro { get; init; }
+
+    /// <summary>The machine a remote node runs on, as ssh is given it (<see cref="TerminalProfile.Ssh"/>); <c>null</c> for a local node.</summary>
+    public string? SshDestination { get; init; }
+
+    /// <summary>Runs on another machine over SSH: its files, transcripts and git aren't on this computer.</summary>
+    public bool IsRemote => SshDestination != null;
 
     /// <summary>
     /// The transcript as Windows can read it: a WSL agent reports a Linux path, read through <c>\\wsl.localhost</c>;
@@ -534,8 +541,9 @@ public partial class TerminalNodeViewModel : ObservableObject
     public static TerminalNodeViewModel FromState(NodeState s, string? commandLine = null, string? startError = null, string? launchCommandLine = null,
         TerminalProfile? profile = null) => new()
     {
-        AgentExecutable = profile is { Wsl: true } ? profile.Executable : null,
+        AgentExecutable = profile is { Wsl: true } or { Ssh: not null } ? profile.Executable : null,
         Distro = profile is { Wsl: true, Distro.Length: > 0 } ? profile.Distro : null,
+        SshDestination = profile?.Ssh,
         ExtraEnvironment = profile?.Environment,
         Id = s.Id,
         WorkspaceId = s.WorkspaceId ?? Guid.Empty,

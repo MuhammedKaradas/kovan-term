@@ -106,6 +106,13 @@
                 <TextBlock Style="{StaticResource Hint}"
                            Text="Ctrl+click a link in a terminal: on the canvas, beside it, instead of the default browser. Handy for the local addresses dev servers print."/>
 
+                <TextBlock Text="Other machines (SSH)" Style="{StaticResource Section}"/>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,6"
+                           Text="One machine per line: what you would type after ssh (a host from your ssh config, user@host, ssh://user@host:port), or name = that. Each one gets a shell, a Claude Code and a Codex profile in New terminal. Programs run in tmux there and keep running when the connection drops or Kovan closes. Kovan stores no password or key: ssh uses your own keys and asks in the terminal when it has to."/>
+                <TextBox Text="{Binding SshMachines, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" MinHeight="56" MaxHeight="120"
+                         VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas" AutomationProperties.Name="Machines reached over SSH"/>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0" Text="{Binding SshMachinesNote}"/>
+
                 <TextBlock Text="Notifications" Style="{StaticResource Section}"/>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4" Text="Shown only while Kovan isn't the active window; clicking one goes to that agent."/>
                 <CheckBox Content="When an agent needs you (a permission, a question)" IsChecked="{Binding NotifyWhenWaiting}"

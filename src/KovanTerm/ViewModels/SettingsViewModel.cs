@@ -45,6 +45,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ShowOutsideSessions = s.ShowOutsideSessions;
         OpenWebLinksInPreview = s.OpenWebLinksInPreview;
         StartAgentsOnOpen = s.StartAgentsOnOpen;
+        SshMachines = SshMachine.Format(s.SshMachines);
         CheckForUpdates = s.CheckForUpdates;
         UpdateScreenRules = s.UpdateScreenRules;
         SendCrashReports = s.SendCrashReports == true;
@@ -99,6 +100,21 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool CanShowOutsideSessions => _applyOutsideSessions != null;
     [ObservableProperty] public partial bool OpenWebLinksInPreview { get; set; }
     [ObservableProperty] public partial bool StartAgentsOnOpen { get; set; }
+
+    /// <summary>Machines reached over SSH, one per line (<see cref="SshMachine.Parse"/>).</summary>
+    [ObservableProperty] public partial string SshMachines { get; set; } = "";
+
+    /// <summary>Says so when a line was left out; empty otherwise.</summary>
+    public string SshMachinesNote
+    {
+        get
+        {
+            var lines = SshMachines.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
+            var skipped = lines - SshMachine.Parse(SshMachines).Count;
+            return skipped == 0 ? ""
+                : $"{skipped} {(skipped == 1 ? "line isn't" : "lines aren't")} used: a repeated name, or something ssh can't connect to (spaces, a leading -).";
+        }
+    }
     [ObservableProperty] public partial bool CheckForUpdates { get; set; }
     [ObservableProperty] public partial bool UpdateScreenRules { get; set; }
     [ObservableProperty] public partial bool SendCrashReports { get; set; }
@@ -153,6 +169,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
     partial void OnOpenWebLinksInPreviewChanged(bool value) => Save();
     partial void OnStartAgentsOnOpenChanged(bool value) => Save();
+    partial void OnSshMachinesChanged(string value)
+    {
+        OnPropertyChanged(nameof(SshMachinesNote));
+        Save();
+    }
     partial void OnCheckForUpdatesChanged(bool value) => Save();
     partial void OnUpdateScreenRulesChanged(bool value) => Save();
 
@@ -195,6 +216,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             SkipPermissionsEverywhere = SkipPermissionsEverywhere,
             OpenWebLinksInPreview = OpenWebLinksInPreview,
             StartAgentsOnOpen = StartAgentsOnOpen,
+            SshMachines = SshMachine.Parse(SshMachines),
             CheckForUpdates = CheckForUpdates,
             UpdateScreenRules = UpdateScreenRules,
             DictationModel = DictationModel,

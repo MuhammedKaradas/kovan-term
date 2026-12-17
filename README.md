@@ -27,6 +27,7 @@ about 3.5× less than an xterm.js-in-WebView2 equivalent
 - Real terminals as draggable, resizable nodes on the canvas
 - Profiles: PowerShell, cmd, Claude Code (also on DeepSeek or a local Ollama), Codex, Antigravity, Cursor CLI, OpenCode, Qwen Code, GitHub Copilot CLI, Gemini CLI, plus your own ([docs/profiles.md](docs/profiles.md))
 - WSL: a shell, Claude Code, Codex and Antigravity for each installed distro, started in a Linux directory
+- Other machines over SSH: a shell, Claude Code and Codex on a build server or a cloud VM, in a tmux session there that keeps running when the connection drops or Kovan closes ([docs/profiles.md](docs/profiles.md#machines-reached-over-ssh))
 - Pick a working directory; right-click the canvas for "New terminal here"
 - Send one prompt to several agents at once, e.g. to compare Claude Code, Codex and Antigravity on the same task
 - Agents can open a helper terminal next to them (a dev server, a test run) without taking your focus, read other terminals and wait for output or for another agent ([docs/agent-node-tools.md](docs/agent-node-tools.md))
