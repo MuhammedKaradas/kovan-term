@@ -60,13 +60,14 @@ public sealed class WslLauncher
         return sb.Append($" -- exec \"${{SHELL:-/bin/sh}}\" -lic {ShellQuote(script)}").ToString();
     }
 
-    private const string LoginShell = "exec \"${SHELL:-/bin/sh}\" -l";
+    internal const string LoginShell = "exec \"${SHELL:-/bin/sh}\" -l";
 
-    private static string CommandScript(string executable, string arguments)
+    /// <param name="where">Where the program is looked for, for the note shown when it's missing.</param>
+    internal static string CommandScript(string executable, string arguments, string where = "this distro")
     {
         var command = string.IsNullOrWhiteSpace(arguments) ? executable : $"{executable} {arguments}";
         return $"command -v {ShellQuote(executable)} >/dev/null 2>&1"
-            + $" || echo {ShellQuote($"Kovan: {executable} not found on the login shell PATH of this distro.")}; "
+            + $" || echo {ShellQuote($"Kovan: {executable} not found on the login shell PATH of {where}.")}; "
             + $"{command}; {LoginShell}";
     }
 
@@ -87,13 +88,16 @@ public sealed class WslLauncher
     /// invisible: no status bar, no prefix key (Ctrl+B reaches the agent), no Esc delay; the mouse wheel scrolls tmux's
     /// history, since the terminal's own scrollback doesn't see it. They're set before the session is created, so the
     /// pane's TERM has 256 colors. Without tmux the script runs directly, with a note.
+    /// With <paramref name="titles"/> tmux passes the program's window title on, which the title screen rules read
+    /// (tmux keeps it to itself otherwise).
     /// </summary>
-    public static string TmuxScript(string session, string script) =>
+    public static string TmuxScript(string session, string script, string where = "in this distro", bool titles = false) =>
         $"if command -v tmux >/dev/null 2>&1; then exec tmux -L {TmuxSocket} -f /dev/null start-server"
         + @" \; set -g status off \; set -g prefix None \; set -g escape-time 0 \; set -g history-limit 50000"
         + @" \; set -g mouse on \; set -g default-terminal screen-256color \; set -as terminal-features ',*:RGB'"
+        + (titles ? @" \; set -g set-titles on \; set -g set-titles-string '#{pane_title}'" : "")
         + $@" \; new-session -A -s {session} {ShellQuote(script)}; fi; "
-        + $"echo {ShellQuote("Kovan: tmux isn't installed in this distro, so this terminal stops when it closes.")}; {script}";
+        + $"echo {ShellQuote($"Kovan: tmux isn't installed {where}, so this terminal stops when it closes.")}; {script}";
 
     /// <summary>Stops a node's tmux session (and what runs in it).</summary>
     public Task KillSessionAsync(string? distro, string session) =>

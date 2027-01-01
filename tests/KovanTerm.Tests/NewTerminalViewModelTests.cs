@@ -113,7 +113,7 @@ public sealed class NewTerminalViewModelTests
 
         vm.WorkingDirectory = "/srv/app";
 
-        Assert.Equal("Linux paths only work with WSL profiles.", vm.ValidationMessage);
+        Assert.Equal("Linux paths only work with WSL and SSH profiles.", vm.ValidationMessage);
     }
 
     [Fact]

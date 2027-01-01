@@ -214,6 +214,7 @@ public partial class MainWindow
         // Turning rule updates on checks right away; other settings don't fetch
         settings.Saved += _vm.OnSettingsSavedForScreenRules;
         settings.Saved += ApplyTerminalSchemes;
+        settings.Saved += _vm.ReloadProfiles;
         return settings;
     });
 

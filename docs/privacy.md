@@ -22,4 +22,8 @@ so it never asks or sends. Builds from source never do either.
 Everything else Kovan connects to is on your computer: its own hook server on `127.0.0.1`, Ollama on `localhost`,
 and the programs it starts (`git`, `gh`, `wsl`), which use your own logins.
 
+Machines you add under **Settings → Other machines (SSH)** are reached with Windows' own `ssh.exe`, only for the
+terminals you open on them (and to stop a terminal's session there when you close it). Kovan stores their names and
+addresses in `settings.json`, never a password or a key, and puts nothing on them but a tmux session per terminal.
+
 Your settings, workspaces and logs stay in `%APPDATA%\KovanTerm` (or the folder in `KOVAN_DATA_DIR`).

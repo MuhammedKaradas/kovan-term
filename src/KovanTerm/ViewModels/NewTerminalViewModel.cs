@@ -41,6 +41,14 @@ public partial class NewTerminalViewModel : ObservableObject
 
     public bool IsWsl => SelectedProfile?.Profile.Wsl == true;
 
+    /// <summary>The profile runs on another machine over SSH: the folder is one on that machine, which can't be checked or browsed from here.</summary>
+    public bool IsRemote => SelectedProfile?.Profile.Ssh != null;
+
+    /// <summary>What goes under the folder box for a remote profile.</summary>
+    public string RemoteNote => IsRemote
+        ? $"A folder on {SelectedProfile!.Profile.Ssh} (~ is your home there). The program runs in a tmux session on that machine and keeps running when the connection drops or Kovan closes."
+        : "";
+
     /// <summary>WSL: run in a hidden tmux session that outlives Kovan (see <see cref="TerminalProfile.Persistent"/>).</summary>
     [ObservableProperty]
     public partial bool KeepRunning { get; set; }
@@ -50,7 +58,8 @@ public partial class NewTerminalViewModel : ObservableObject
         SelectedProfile == null ? "Select a profile."
         : !SelectedProfile.IsAvailable ? SelectedProfile.Detail
         : string.IsNullOrWhiteSpace(WorkingDirectory) ? "Select a working directory."
-        : !IsWsl && WslLauncher.IsLinuxPath(WorkingDirectory) ? "Linux paths only work with WSL profiles."
+        : IsRemote && !WslLauncher.IsLinuxPath(WorkingDirectory) ? "Type a folder on the other machine: ~ or a path that starts with /."
+        : !IsWsl && !IsRemote && WslLauncher.IsLinuxPath(WorkingDirectory) ? "Linux paths only work with WSL and SSH profiles."
         : !DirectoryExists(WorkingDirectory) ? "This folder doesn't exist."
         : UseWorktree && CanUseWorktree && !GitWorktrees.IsValidBranch(BranchName)
             ? "Branch names can use letters, digits, '.', '_', '-' and '/'."
@@ -175,7 +184,7 @@ public partial class NewTerminalViewModel : ObservableObject
     public partial bool SkipPermissions { get; set; }
 
     /// <summary>Only Claude Code profiles that don't set a permission mode of their own.</summary>
-    public bool ShowsSkipPermissions => SelectedProfile is { Profile: var p }
+    public bool ShowsSkipPermissions => SelectedProfile is { Profile: var p } && p.Ssh == null
         && ScreenRules.AgentOfExecutable(p.Executable) == "claude" && !PermissionBypass.NamesPermissionMode(p.Arguments);
 
     partial void OnBranchNameChanged(string value) => _branchEdited = true;
@@ -187,15 +196,19 @@ public partial class NewTerminalViewModel : ObservableObject
     /// </summary>
     private bool DirectoryExists(string directory)
     {
+        if (IsRemote) return true;
         if (!IsWsl || !WslLauncher.IsLinuxPath(directory)) return Directory.Exists(directory);
         if (directory == WslLauncher.HomeDirectory || Distro == null) return true;
         return Directory.Exists(WslLauncher.ToUncPath(Distro, directory));
     }
 
     /// <summary>When switching between Windows and WSL profiles, swaps in a directory of the matching kind.</summary>
-    partial void OnSelectedProfileChanged(ProfileOptionViewModel? value)
+    partial void OnSelectedProfileChanged(ProfileOptionViewModel? oldValue, ProfileOptionViewModel? newValue)
     {
+        var value = newValue;
         OnPropertyChanged(nameof(IsWsl));
+        OnPropertyChanged(nameof(IsRemote));
+        OnPropertyChanged(nameof(RemoteNote));
         OnPropertyChanged(nameof(PicksModel));
         OnPropertyChanged(nameof(ShowsSkipPermissions));
         OnPropertyChanged(nameof(ValidationMessage));
@@ -209,8 +222,18 @@ public partial class NewTerminalViewModel : ObservableObject
             _branchEdited = false;
         }
         if (value == null || string.IsNullOrWhiteSpace(WorkingDirectory)) return;
-        var wantLinux = value.Profile.Wsl;
-        if (WslLauncher.IsLinuxPath(WorkingDirectory) == wantLinux) return;
+        var wantLinux = value.Profile.Wsl || value.Profile.Ssh != null;
+        // A distro's folder isn't one on another machine: a remote profile starts from the home folder there
+        // (kept when the profile before was on the same machine: Claude Code, then Codex, in one folder)
+        if (value.Profile.Ssh != null)
+        {
+            if (oldValue?.Profile.Ssh != value.Profile.Ssh || !WslLauncher.IsLinuxPath(WorkingDirectory))
+                WorkingDirectory = WslLauncher.HomeDirectory;
+            return;
+        }
+        // Coming from another machine: its folder isn't one of this computer or of a distro, whatever it looks like
+        var fromRemote = oldValue?.Profile.Ssh != null;
+        if (!fromRemote && WslLauncher.IsLinuxPath(WorkingDirectory) == wantLinux) return;
         if (!wantLinux)
         {
             WorkingDirectory = RecentDirectories.FirstOrDefault(d => !WslLauncher.IsLinuxPath(d))
@@ -233,6 +256,7 @@ public partial class NewTerminalViewModel : ObservableObject
     [RelayCommand]
     private void Browse()
     {
+        if (IsRemote) return;
         // In WSL, the distro's files are browsed through \\wsl.localhost and the result turned back into a Linux path
         var current = IsWsl && Distro != null && WorkingDirectory.StartsWith('/')
             ? WslLauncher.ToUncPath(Distro, WorkingDirectory)

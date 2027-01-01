@@ -17,6 +17,8 @@ public partial class SettingsWindow : FluentWindow
         InitializeComponent();
         DataContext = vm;
         CommandBindings.Add(new CommandBinding(ApplicationCommands.Close, (_, _) => Close()));
+        // A text box writes its value back when it loses focus, which closing the window doesn't make it do
+        Closing += (_, _) => SshMachinesBox.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
         Closed += (_, _) => _open = null;
     }
 

@@ -23,6 +23,12 @@ public sealed record TerminalProfile
     /// </summary>
     public bool Persistent { get; init; }
     /// <summary>
+    /// Runs on another machine over SSH: what <c>ssh</c> is given (a host from <c>~/.ssh/config</c>,
+    /// <c>user@host</c>, <c>ssh://user@host:port</c>). <see cref="Executable"/> is then a command on that machine, and
+    /// the program always runs in a tmux session there (see <see cref="Services.SshLauncher"/>).
+    /// </summary>
+    public string? Ssh { get; init; }
+    /// <summary>
     /// Environment variables for this profile's terminals only. A value <c>secret:&lt;key&gt;</c> is an API key kept in
     /// Windows Credential Manager, asked for in the terminal the first time (see <see cref="Services.EnvironmentLauncher"/>).
     /// </summary>

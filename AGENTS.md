@@ -55,6 +55,8 @@ Environment variables:
 - `KOVAN_STATUS_LOG=<log file>`: appends every agent status event (hooks, OSC 7501 reports, Allow/Deny)
   and the resulting node status. Use it to debug agent integrations. Dictation adds a line per use
   (audio length, time taken, memory, text).
+- `KOVAN_SSH_CONFIG=<file>`: ssh reads this file instead of `~/.ssh/config` (`ssh -F`), so a test can reach a
+  throwaway server with its own key and known-hosts file without touching the user's.
 - `KOVAN_DICTATION_WAV=<wav file>`: dictation "records" this file instead of the microphone (16-bit PCM,
   any rate). Windows' voices can make one (`Windows.Media.SpeechSynthesis`; Turkish needs the tr-TR voice).
 - `<data dir>\crash.log`: unhandled exceptions are appended here before the app goes down.

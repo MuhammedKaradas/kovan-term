@@ -36,9 +36,11 @@ public partial class MainViewModel : ObservableObject
     public partial ThemePreference Theme { get; set; }
 
     private readonly WorkspaceStore _store;
-    private readonly IReadOnlyList<TerminalProfile> _profiles;
+    private IReadOnlyList<TerminalProfile> _profiles;
     private readonly CommandResolver _resolver;
     private readonly WslLauncher _wsl;
+    private readonly SshLauncher _ssh;
+    private readonly ProfileStore _profileStore;
     private readonly IDialogService _dialogs;
     private readonly SettingsStore _settings;
     private readonly List<string> _recentDirectories = [];
@@ -155,7 +157,7 @@ public partial class MainViewModel : ObservableObject
         IDialogService dialogs, SettingsStore settings,
         AgentHookServer? hookServer = null, ClaudeSessions? sessions = null, ClaudeUsage? usage = null,
         DictationViewModel? dictation = null, PullRequests? pullRequests = null, AntigravityConversations? antigravity = null,
-        CodexUsage? codexUsage = null, OutsideHook? outsideHook = null, DeepSeekBalance? deepSeek = null)
+        CodexUsage? codexUsage = null, OutsideHook? outsideHook = null, DeepSeekBalance? deepSeek = null, SshLauncher? ssh = null)
     {
         AntigravityConversations = antigravity ?? new AntigravityConversations();
         InitPullRequests(pullRequests);
@@ -201,7 +203,9 @@ public partial class MainViewModel : ObservableObject
         Changes.SendRequested += (node, message) => TerminalInputRequested?.Invoke(node, ChangesViewModel.BracketedPaste(message));
         _store = store;
         _wsl = wsl;
-        _profiles = profiles.Load(wsl.Distros);
+        _ssh = ssh ?? new SshLauncher(resolver);
+        _profileStore = profiles;
+        _profiles = profiles.Load(wsl.Distros, settings.Load().SshMachines);
         _resolver = resolver;
         _dialogs = dialogs;
 
@@ -305,7 +309,7 @@ public partial class MainViewModel : ObservableObject
         if (node.IsPersistent && !node.HasStartError)
         {
             var choice = await _dialogs.ChooseAsync("Close terminal",
-                "This terminal runs in a tmux session inside WSL, which can keep running without it.\n\n"
+                $"This terminal runs in a tmux session {(node.IsRemote ? "on " + node.SshDestination : "inside WSL")}, which can keep running without it.\n\n"
                 + "Stop it, or leave it running? A running session shows up the next time Kovan starts.",
                 "Stop it", "Leave it running", "Cancel");
             if (choice is not (0 or 1)) return;
@@ -326,7 +330,10 @@ public partial class MainViewModel : ObservableObject
         }
 
         Nodes.Remove(node);
-        if (stopSession) _ = _wsl.KillSessionAsync(DistroOf(node), WslLauncher.SessionName(node.Id));
+        if (stopSession)
+            _ = node.SshDestination is { } machine
+                ? _ssh.KillSessionAsync(machine, WslLauncher.SessionName(node.Id))
+                : _wsl.KillSessionAsync(DistroOf(node), WslLauncher.SessionName(node.Id));
         _hooks?.Remove(node.Id);
         _usage.Remove(node);
         _pullRequestChecked.Remove(node);
@@ -1113,7 +1120,7 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     private void PinAntigravityConversation(TerminalNodeViewModel node)
     {
-        if (node.AgentKind != "antigravity" || node.IsWsl || node.WorkingDirectory is not { } folder) return;
+        if (node.AgentKind != "antigravity" || node.IsWsl || node.IsRemote || node.WorkingDirectory is not { } folder) return;
         if (Nodes.Any(n => n != node && n.AgentKind == "antigravity" && !n.IsWsl
             && string.Equals(n.WorkingDirectory, folder, StringComparison.OrdinalIgnoreCase)))
             return;
@@ -1415,12 +1422,13 @@ public partial class MainViewModel : ObservableObject
     {
         var id = nodeId ?? Guid.NewGuid();
         profile = OllamaModels.WithModel(profile, model);
-        persistent &= profile.Wsl;
+        // On another machine always: without tmux a dropped connection would end the agent
+        persistent = profile.Ssh != null || (persistent && profile.Wsl);
         // A saved conversation is resumed (ClaudeSessions finds its transcript); otherwise a new one gets an id now
         var sessionId = PinsConversation(profile, resolvedPath) ? existingSessionId ?? Guid.NewGuid().ToString() : null;
         var commandLine = BuildCommandLine(profile, resolvedPath, directory, id, persistent);
-        var launch = profile.Wsl
-            ? WslLaunchCommandLine(id, profile, resolvedPath, directory, sessionId, persistent, worktree?.RepoRoot)
+        var launch = profile.Ssh != null ? RemoteLaunchCommandLine(id, profile, resolvedPath, directory, sessionId)
+            : profile.Wsl ? WslLaunchCommandLine(id, profile, resolvedPath, directory, sessionId, persistent, worktree?.RepoRoot)
             : LaunchCommandLine(id, resolvedPath, profile.Arguments, sessionId, directory, worktree?.RepoRoot);
         // A new worktree's setup runs once, before the agent's first start; later launches run the agent directly
         if (worktree != null && setup.Length > 0) launch = GitWorktrees.WithSetup(launch ?? commandLine, setup, worktree.RepoRoot);
@@ -1435,8 +1443,9 @@ public partial class MainViewModel : ObservableObject
             Worktree = worktree,
             IsWsl = profile.Wsl,
             IsPersistent = persistent,
-            AgentExecutable = profile.Wsl ? profile.Executable : null,
+            AgentExecutable = profile.Wsl || profile.Ssh != null ? profile.Executable : null,
             Distro = profile is { Wsl: true, Distro.Length: > 0 } ? profile.Distro : null,
+            SshDestination = profile.Ssh,
             ExtraEnvironment = profile.Environment,
             Model = profile.ModelSource != null && !string.IsNullOrWhiteSpace(model) ? model.Trim() : null,
             Color = profile.Color,
@@ -1523,15 +1532,16 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>Full path of the executable, or of <c>wsl.exe</c> for a WSL profile whose distro is installed; <c>null</c> if unavailable.</summary>
     private string? Resolve(TerminalProfile profile) =>
-        profile.Wsl ? (_wsl.IsInstalled(profile.Distro) ? _wsl.WslPath : null) : _resolver.Resolve(profile.Executable);
+        profile.Ssh is { } machine ? (SshMachine.IsValidDestination(machine) ? _ssh.SshPath : null)
+        : profile.Wsl ? (_wsl.IsInstalled(profile.Distro) ? _wsl.WslPath : null) : _resolver.Resolve(profile.Executable);
 
     /// <param name="persistentNode">A persistent WSL node: its program runs in this node's tmux session.</param>
     private static bool IsClaude(TerminalProfile profile, string resolvedPath) =>
-        profile.Wsl ? ScreenRules.AgentOfExecutable(profile.Executable) == "claude" : ClaudeHooks.IsClaude(resolvedPath);
+        profile.Wsl || profile.Ssh != null ? ScreenRules.AgentOfExecutable(profile.Executable) == "claude" : ClaudeHooks.IsClaude(resolvedPath);
 
     /// <summary>Agents whose conversation gets the node's id up front and is resumed with it: Claude Code, and Qwen Code on Windows.</summary>
     private static bool PinsConversation(TerminalProfile profile, string resolvedPath) =>
-        IsClaude(profile, resolvedPath) || (!profile.Wsl && ScreenRules.AgentOfExecutable(resolvedPath) is "qwen" or "copilot");
+        IsClaude(profile, resolvedPath) || (!profile.Wsl && profile.Ssh == null && ScreenRules.AgentOfExecutable(resolvedPath) is "qwen" or "copilot");
 
     private readonly QwenSessions _qwenSessions = new();
 
@@ -1574,8 +1584,24 @@ public partial class MainViewModel : ObservableObject
             : BuildCommandLine(profile with { Arguments = arguments }, wslPath, directory, nodeId, persistent);
     }
 
+    /// <summary>
+    /// Claude Code on another machine: the node's conversation, picked by the shell there like in WSL (the transcripts
+    /// are on that machine). Hooks and the mesh don't reach it yet, so its state is read from its screen and title;
+    /// <c>null</c> for anything else (run the saved command).
+    /// </summary>
+    private static string? RemoteLaunchCommandLine(Guid nodeId, TerminalProfile profile, string sshPath, string? directory, string? sessionId)
+    {
+        if (sessionId == null || ScreenRules.AgentOfExecutable(profile.Executable) != "claude") return null;
+        var resume = ClaudeSessions.WslArguments(sessionId, profile.Arguments);
+        return resume.Length == 0 ? null
+            : BuildCommandLine(profile with { Arguments = $"{profile.Arguments} {resume}".Trim() }, sshPath, directory, nodeId, persistent: true);
+    }
+
     private static string BuildCommandLine(TerminalProfile profile, string resolvedPath, string? directory, Guid nodeId, bool persistent = false) =>
-        profile.Wsl
+        profile.Ssh is { } machine
+            ? SshLauncher.BuildCommandLine(resolvedPath, machine, directory is { Length: > 0 } ? directory : WslLauncher.HomeDirectory,
+                profile.Executable, profile.Arguments, WslLauncher.SessionName(nodeId), nodeId)
+        : profile.Wsl
             ? WslLauncher.BuildCommandLine(resolvedPath, profile.Distro, directory ?? WslLauncher.HomeDirectory, profile.Executable, profile.Arguments,
                 persistent ? WslLauncher.SessionName(nodeId) : null, nodeId)
             : CommandResolver.BuildCommandLine(resolvedPath, profile.Arguments);
@@ -1625,7 +1651,7 @@ public partial class MainViewModel : ObservableObject
             var node = RestoreNode(s);
             if (Workspaces.All(w => w.Id != node.WorkspaceId)) node.WorkspaceId = Workspaces[0].Id;
             // Agents on demand: the node waits, showing its conversation (not a WSL one: its distro may hold a session)
-            if (!startAgents && node.IsTerminal && !node.IsWsl && !node.HasStartError && !string.IsNullOrEmpty(node.AgentKind))
+            if (!startAgents && node.IsTerminal && !node.IsWsl && !node.IsRemote && !node.HasStartError && !string.IsNullOrEmpty(node.AgentKind))
                 MakeDormant(node);
             if (node.IsWsl && !node.HasStartError)
                 StartDistroFirst(node, _profiles.FirstOrDefault(p => p.Id == s.ProfileId)?.Distro);
@@ -1673,17 +1699,19 @@ public partial class MainViewModel : ObservableObject
         if (_profiles.FirstOrDefault(p => p.Id == s.ProfileId) is { } savedProfile)
         {
             var profile = OllamaModels.WithModel(savedProfile, s.Model);
-            var state = s with { Wsl = profile.Wsl, Persistent = s.Persistent && profile.Wsl };
+            var state = s with { Wsl = profile.Wsl, Persistent = profile.Ssh != null || (s.Persistent && profile.Wsl) };
             if (Resolve(profile) is not { } path)
-                return TerminalNodeViewModel.FromState(state, startError: profile.Wsl ? WslNotFoundMessage(profile.Distro) : NotFoundMessage(profile.Executable));
+                return TerminalNodeViewModel.FromState(state, startError: profile.Ssh != null ? SshNotFoundMessage
+                    : profile.Wsl ? WslNotFoundMessage(profile.Distro) : NotFoundMessage(profile.Executable));
             // Nodes saved before sessions were tracked get a fresh conversation, as they did before
             if (PinsConversation(profile, path) && state.SessionId == null) state = state with { SessionId = Guid.NewGuid().ToString() };
             var restored = TerminalNodeViewModel.FromState(state, BuildCommandLine(profile, path, s.WorkingDirectory, s.Id, state.Persistent),
-                launchCommandLine: profile.Wsl
+                launchCommandLine: profile.Ssh != null ? RemoteLaunchCommandLine(s.Id, profile, path, s.WorkingDirectory, state.SessionId)
+                    : profile.Wsl
                     ? WslLaunchCommandLine(s.Id, profile, path, s.WorkingDirectory, state.SessionId, state.Persistent, s.Worktree?.RepoRoot)
                     : LaunchCommandLine(s.Id, path, profile.Arguments, state.SessionId, s.WorkingDirectory, s.Worktree?.RepoRoot),
                 profile: profile);
-            if (!profile.Wsl) PinCursorChat(restored, profile, path);
+            if (!profile.Wsl && profile.Ssh == null) PinCursorChat(restored, profile, path);
             return restored;
         }
 
@@ -1695,6 +1723,12 @@ public partial class MainViewModel : ObservableObject
 
     private static string NotFoundMessage(string executable) =>
         $"'{executable}' not found.\nMake sure it's installed and on PATH, then close this node and open it again.";
+
+    private const string SshNotFoundMessage =
+        "ssh.exe not found.\nInstall Windows' OpenSSH client (Settings > System > Optional features), then close this node and open it again.";
+
+    /// <summary>The machines in Settings changed: their profiles are listed in the New terminal dialog from now on.</summary>
+    public void ReloadProfiles() => _profiles = _profileStore.Load(_wsl.Distros, _settings.Load().SshMachines);
 
     private string WslNotFoundMessage(string? distro) =>
         _wsl.WslPath == null ? "WSL isn't installed.\nInstall it with 'wsl --install', then close this node and open it again."

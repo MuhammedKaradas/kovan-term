@@ -524,7 +524,7 @@ public partial class MainWindow : FluentWindow
     private void ShowTools()
     {
         UsageStats.Count("feature.tools");
-        var project = _vm.CurrentNode is { WorkingDirectory: { Length: > 0 } dir, IsWsl: false } node
+        var project = _vm.CurrentNode is { WorkingDirectory: { Length: > 0 } dir, IsWsl: false, IsRemote: false } node
             ? node.Worktree?.Path ?? dir
             : null;
         ToolsWindow.Show(this, project);

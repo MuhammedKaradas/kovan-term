@@ -1,8 +1,8 @@
 # 0005: Agents on remote machines over SSH
 
-- **Status:** Proposed
+- **Status:** Accepted; the first step (terminals in remote tmux, saved machines, status from the screen) is in #174
 - **Date:** 2026-12-01
-- **Related:** #159, #45, #47, [0003](0003-agent-status-via-http-hooks.md)
+- **Related:** #174, #159, #45, #47, [0003](0003-agent-status-via-http-hooks.md)
 
 ## Context
 

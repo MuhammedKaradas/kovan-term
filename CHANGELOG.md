@@ -10,6 +10,9 @@ GitHub release notes, so write it for the people who download it.
 
 - A GitHub Copilot CLI profile. Copilot already reported working / needs you / done to Kovan; now its node also keeps
   its conversation across restarts, and its folder trust prompt shows as needs you (#172).
+- Terminals on other machines over SSH: add a machine in Settings and it gets a shell, a Claude Code and a Codex
+  profile. The program runs in a tmux session on that machine, so it keeps running when the connection drops or Kovan
+  closes, and the node attaches to it again next time. Kovan stores no password or key (#174).
 - Codex shows as needs you when it has queued questions for you above its prompt box; it reported nothing for them, so
   the node kept saying working or idle.
 

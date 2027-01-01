@@ -112,10 +112,19 @@ public sealed class ProfileStore
             new() { Id = $"gemini-wsl-{d}", Name = $"Gemini CLI ({d}, retired)", Executable = "gemini", Wsl = true, Distro = d, Color = "#4285F4" },
         });
 
+    /// <summary>A shell, Claude Code and Codex for each machine reached over SSH.</summary>
+    public static IEnumerable<TerminalProfile> SshDefaults(IEnumerable<SshMachine> machines) =>
+        machines.Where(m => SshMachine.IsValidDestination(m.Destination)).SelectMany(m => new TerminalProfile[]
+        {
+            new() { Id = $"ssh-{m.Id}", Name = $"{m.Name} (SSH)", Executable = "", Ssh = m.Destination, Color = "#64748B" },
+            new() { Id = $"claude-ssh-{m.Id}", Name = $"Claude Code ({m.Name})", Executable = "claude", Ssh = m.Destination, Color = "#D97757" },
+            new() { Id = $"codex-ssh-{m.Id}", Name = $"Codex ({m.Name})", Executable = "codex", Ssh = m.Destination, Color = "#10A37F" },
+        });
+
     /// <summary>Profiles; only the defaults if the user file can't be read (the app still starts).</summary>
-    public IReadOnlyList<TerminalProfile> Load(IEnumerable<string>? wslDistros = null)
+    public IReadOnlyList<TerminalProfile> Load(IEnumerable<string>? wslDistros = null, IEnumerable<SshMachine>? sshMachines = null)
     {
-        var result = Defaults.Concat(WslDefaults(wslDistros ?? [])).ToList();
+        var result = Defaults.Concat(WslDefaults(wslDistros ?? [])).Concat(SshDefaults(sshMachines ?? [])).ToList();
         foreach (var user in LoadUserProfiles())
         {
             var i = result.FindIndex(p => p.Id == user.Id);
